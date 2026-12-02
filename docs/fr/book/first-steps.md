@@ -59,7 +59,7 @@ que la fenêtre change de taille.
 
 ![L'écran de démarrage dans le thème clair : CEMACS en grandes lettres faites de blocs, a simple Emacs, written in Cesia en dessous, puis neuf lignes, chacune avec sa lettre, de r Find a recent file à b Read the book, une indication en gris et la touche qui fait la même chose partout, comme C-x C-f ; en dessous, Recent files et quatre fichiers de la boutique avec leurs dossiers ; en bas, Started in 52 ms et la version de Cesia.](../../book/images/first-steps-start.png)
 
-![Le même écran de démarrage dans le thème sombre, les lettres de CEMACS en rose, les touches de gauche en orange et celles de droite en bleu.](../../book/images/first-steps-start-dark.png)
+![Le même écran de démarrage dans le thème sombre, les lettres de CEMACS en rose, les touches de gauche en orange, les indications et les touches de droite en gris.](../../book/images/first-steps-start-dark.png)
 
 Chaque ligne du menu a une lettre à sa gauche, qui la lance, et à sa droite la touche qui fait la même chose partout dans
 Cemacs, pour que l'écran de démarrage apprenne les touches à mesure qu'on s'en sert :

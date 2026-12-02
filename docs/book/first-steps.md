@@ -56,7 +56,7 @@ theme, and centred in its pane again whenever the window changes size.
 
 ![The start screen in the light theme: CEMACS in large letters of blocks, a simple Emacs, written in Cesia under it, then nine lines, each with its letter, from r Find a recent file to b Read the book, a hint in grey and the key that does the same anywhere, as C-x C-f; under them, Recent files and four files of the shop with their folders; at the bottom, Started in 52 ms and the version of Cesia.](images/first-steps-start.png)
 
-![The same start screen in the dark theme, the letters of CEMACS in pink, the keys at the left in orange and the keys at the right in blue.](images/first-steps-start-dark.png)
+![The same start screen in the dark theme, the letters of CEMACS in pink, the keys at the left in orange, the hints and the keys at the right in grey.](images/first-steps-start-dark.png)
 
 Each line of the menu has a letter at its left, which runs it, and at its right the key that does the same anywhere in
 Cemacs, so that the start screen teaches the keys as it is used:
