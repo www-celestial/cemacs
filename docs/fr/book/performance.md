@@ -647,29 +647,34 @@ Avec l'index des noms des packages, Tab classe aussi les noms que le fichier a, 
 chacun avec son package et la première ligne de sa documentation : [Les noms des
 packages](editing.md#les-noms-des-packages). Mesuré dans un seul processus par `bench/tab.ce`, Tab 30 fois depuis le même
 état, les noms de Cesia lus avant, sur deux fichiers de Cemacs, `src/project/project.ce` (53 lignes, 9 use) et
-`core/commands/commands.ce` (1 885 lignes, 18 use), une nouvelle ligne ouverte dans une fonction ; la version d'avant sur le
-Cesia d'avant les imports par nom, celle-ci avec l'index de l'app des factures de Centauri, 1 519 noms : ses 52 à elle, 666
-de Centauri, Ceres et Cepheus dans `deps/`, et 801 de std/. Médianes des médianes des runs, 4 runs de chacune, à tour de
-rôle, sur deux cœurs à elles ; les mots proposés à côté, avant / maintenant :
+`core/commands/commands.ce` (1 885 lignes, 18 use), une nouvelle ligne ouverte dans une fonction : la version d'avant sur le
+Cesia d'avant les imports par nom ; celle-ci sans l'index, comme avant qu'il soit fait ou hors d'un projet ; et celle-ci
+avec l'index de l'app des factures de Centauri, 1 519 noms : ses 52 à elle, 666 de Centauri, Ceres et Cepheus dans
+`deps/`, et 801 de std/. Médianes des médianes des runs, 11 runs de chacune, dans un ordre qui tourne, sur deux cœurs à
+elles, charge de 2,8 à 3,6 ; les mots proposés à côté, avant / avec l'index :
 
-| Fichier, début | Avant | Maintenant | Mots |
-|---|---|---|---|
-| `project.ce`, `s` | 0,36 ms [0,34 ; 0,37] | 0,56 ms [0,52 ; 2,14] | 96 / 100 |
-| `project.ce`, `co` | 0,29 ms [0,27 ; 0,54] | 0,38 ms [0,34 ; 0,49] | 31 / 54 |
-| `project.ce`, `val` | 0,22 ms [0,22 ; 0,23] | 0,22 ms [0,21 ; 0,30] | 4 / 5 |
-| `project.ce`, `Ta` | 0,18 ms [0,17 ; 0,72] | 0,27 ms [0,25 ; 0,37] | 11 / 23 |
-| `commands.ce`, `s` | 2,56 ms [2,42 ; 2,91] | 3,23 ms [3,00 ; 3,83] | 100 / 100 |
-| `commands.ce`, `co` | 0,68 ms [0,66 ; 1,07] | 0,95 ms [0,90 ; 1,07] | 70 / 99 |
-| `commands.ce`, `val` | 0,43 ms [0,41 ; 0,81] | 0,59 ms [0,55 ; 0,63] | 4 / 6 |
-| `commands.ce`, `Ta` | 0,42 ms [0,27 ; 1,14] | 0,59 ms [0,54 ; 2,06] | 15 / 29 |
+| Fichier, début | Avant | Maintenant, sans index | Maintenant, avec l'index | Mots |
+|---|---|---|---|---|
+| `project.ce`, `s` | 0,36 ms [0,34 ; 0,42] | 0,36 ms [0,33 ; 0,39] | 0,41 ms [0,38 ; 0,44] | 96 / 100 |
+| `project.ce`, `co` | 0,28 ms [0,26 ; 0,47] | 0,28 ms [0,26 ; 0,29] | 0,20 ms [0,20 ; 0,22] | 31 / 54 |
+| `project.ce`, `val` | 0,22 ms [0,21 ; 0,23] | 0,22 ms [0,21 ; 0,23] | 0,09 ms [0,08 ; 0,09] | 4 / 5 |
+| `project.ce`, `Ta` | 0,16 ms [0,16 ; 0,17] | 0,17 ms [0,16 ; 0,17] | 0,12 ms [0,12 ; 0,13] | 11 / 23 |
+| `commands.ce`, `s` | 2,52 ms [2,39 ; 2,63] | 2,54 ms [2,45 ; 3,00] | 2,57 ms [2,50 ; 2,81] | 100 / 100 |
+| `commands.ce`, `co` | 0,75 ms [0,63 ; 0,98] | 0,68 ms [0,63 ; 0,80] | 0,65 ms [0,61 ; 0,84] | 70 / 99 |
+| `commands.ce`, `val` | 0,41 ms [0,38 ; 0,68] | 0,42 ms [0,41 ; 0,46] | 0,30 ms [0,28 ; 0,33] | 4 / 6 |
+| `commands.ce`, `Ta` | 0,27 ms [0,25 ; 0,29] | 0,26 ms [0,25 ; 0,28] | 0,27 ms [0,24 ; 0,31] | 15 / 29 |
 
-Tab coûte de 0,1 à 0,7 ms de plus, et propose jusqu'à deux fois plus de mots. L'essentiel vient de la lecture des lignes
-use du fichier, à chaque Tab, environ 0,26 ms pour les 18 de `commands.ce` en un seul `cesia.Definitions` ; l'index
-lui-même se lit par moitiés, une liste triée des noms, et sa lecture s'arrête une fois 100 mots trouvés. Tab coûte toujours
-moins que les 0,7 à 1,4 ms du tableau ci-dessus pour deux et trois lettres, et que ses 3,7 à 4,5 ms pour une. L'index se fait
-loin des touches, par `tools/index.ce` dans un processus à lui : 0,36 s la première fois pour un petit projet avec std/,
-0,33 s pour l'app des factures, puis de 23 à 53 ms depuis le dossier des caches ; un fichier enregistré est relu en 1 ms
-environ.
+Sans l'index, Tab coûte ce qu'il coûtait avant : aucune différence ne passe le test de Mann-Whitney, qui dit si deux
+séries de temps diffèrent plus que le hasard ne l'explique (p de 0,10 à 0,84, où une différence demanderait moins de
+0,05). Avec lui, Tab propose jusqu'à deux fois plus de mots, et coûte de 0,13 ms de moins à 0,05 ms de plus : l'index
+est une liste triée des noms, lue par moitiés, dont la lecture s'arrête une fois 100 mots trouvés, et il les trouve
+souvent plus tôt que les noms de Cesia. Les lignes use du fichier sont lues une fois, en un seul `cesia.Definitions`, et
+gardées d'un Tab au suivant tant que les lignes jusqu'à la première ligne de code restent les mêmes ; le premier Tab
+après qu'elles changent le paie, de 2 ms de moins à 4,5 ms de plus (`Ta` dans `project.ce` : 7,7 ms contre 3,3). Tab
+coûte toujours moins que les 0,7 à 1,4 ms du tableau ci-dessus pour deux et trois lettres, et que ses 3,7 à 4,5 ms pour
+une. L'index se fait loin des touches, par `tools/index.ce` dans un processus à lui, à la première pause après le
+démarrage : 0,36 s la première fois pour un petit projet avec std/, 0,33 s pour l'app des factures, puis de 23 à 53 ms
+depuis le dossier des caches ; un fichier enregistré est relu en 1 ms environ.
 
 ## Recherche
 
