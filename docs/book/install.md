@@ -118,7 +118,8 @@ test`, `cesia check` and `cesia doc` in the folder of Cemacs say `cesia.toml:4:1
 
 ## Starting it
 
-`bin/cemacs` opens the files it is given, or `*scratch*`, a buffer where Cesia runs at once, with no file:
+`bin/cemacs` opens the files it is given, or with none its [start screen](first-steps.md#the-start-screen), where a key
+goes to a recent file, a folder, a project or `*scratch*`, a buffer where Cesia runs at once:
 
 ```bash
 bin/cemacs notes.ce
@@ -171,7 +172,7 @@ A relative path you give it is read from the folder you are in, not from the fol
 ### From its folder, with reload
 
 `cesia do dev`, from the folder of Cemacs, runs the task `dev` of its `cesia.toml`: the same program and permissions, under
-`--watch`, so that a change of Cemacs's code, or of `user/`, reloads in the window that runs. It opens `*scratch*`, and
+`--watch`, so that a change of Cemacs's code, or of `user/`, reloads in the window that runs. It opens the start screen, and
 reads its fonts from `./fonts`, so it must start from that folder. See
 [Changing Cemacs](customising.md#reloading-cemacs-while-it-runs).
 
