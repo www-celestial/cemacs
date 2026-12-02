@@ -479,10 +479,11 @@ ne garantit pas.
 
 L'écran de démarrage est une liste, `*start*`, dont [dashboard.Screen] fait les rangées pour la taille de son pane, une fois,
 et de nouveau seulement quand cette taille ou le temps du démarrage change, ce que regarde le `Settle` de la config après
-chaque événement ; il est dessiné nu, sans les numéros de ses lignes ni la barre du curseur ([lists.IsBare]). Il demande un
-tick (un battement d'horloge) après la première image : là, son `Idle` prend le temps écoulé depuis `Launched`, et cherche
-les touches de ses lignes dans les bindings, que la première image a montrées telles qu'elles viennent, pour que le
-démarrage ne paie rien pour les bindings ; l'image suivante affiche le temps. Le démarrage lit un petit fichier, celui des récents, et regarde si les cinq
-fichiers qu'il montre sont toujours là : aucun processus ne démarre et rien n'est écrit.
+chaque événement ; il est dessiné nu, sans les numéros de ses lignes ni la barre du curseur ([lists.IsBare]). La première
+image montre sa bannière et son menu, avec les touches de ses lignes telles qu'elles viennent, et garde la place des fichiers
+récents. Il demande un tick (un battement d'horloge) après cette image : là, son `Idle` prend le temps écoulé depuis
+`Launched`, lit le seul petit fichier des récents, regarde si les cinq fichiers qu'il montre sont toujours là, et cherche les
+touches de ses lignes dans les bindings ; l'image suivante les montre tous, le menu là où il était. La première image
+n'attend donc aucun fichier ni aucun binding ; aucun processus ne démarre et rien n'est écrit.
 
 [Vitesse](performance.md) donne le temps que prend tout cela.

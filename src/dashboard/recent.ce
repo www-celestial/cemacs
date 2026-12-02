@@ -44,20 +44,26 @@ IsKeepable(path) = value.IsText(path) and str.StartsWith("/", path) and str.Byte
 
 defn Parsed(words)
   (** The recent files and projects of the text of recent.txt, {Files, Projects}, in their order, each once and at most Recent(): a line that is neither
-      "file PATH" nor "project PATH" with a path from the root, or that holds a control character, is left out.
+      "file PATH" nor "project PATH" with a path from the root, or that holds a control character, is left out. A text with no control character but its
+      line ends, as Cemacs writes it, is searched once for them, not each path.
 
         Parsed("file /a.ce\nproject /p\nrun rm\nfile b.ce\n").Files --> ["/a.ce"] *)
   fs = []
   ps = []
   for line in str.Lines(words)
     if str.StartsWith("file ", line)
-      fs = list.Append(str.Join("", list.Skip(5, str.Chars(line))), fs)
+      fs = list.Append(str.ByteSlice(6, str.ByteLength(line), line), fs)
     else if str.StartsWith("project ", line)
-      ps = list.Append(str.Join("", list.Skip(8, str.Chars(line))), ps)
+      ps = list.Append(str.ByteSlice(9, str.ByteLength(line), line), ps)
     end
   end
-  {Files: Merged([[p for p in fs if IsKeepable(p)]]), Projects: Merged([[p for p in ps if IsKeepable(p)]])}
+  clean = not regex.Test(controlsButLineEnd(), words)
+  kept(paths) = [p for p in paths if str.StartsWith("/", p) and str.ByteLength(p) <= 4096 and (clean or IsKeepable(p))]
+  {Files: Merged([kept(fs)]), Projects: Merged([kept(ps)])}
 end
+
+(** The control characters but the line end, as a class of std/regex. *)
+controlsButLineEnd() = "[$(str.FromBytes([1]))-$(str.FromBytes([9, 11]))-$(str.FromBytes([31, 127]))]"
 
 (** The text of recent.txt for the recent files and projects, {Files, Projects}: a line for each, the files first.
 

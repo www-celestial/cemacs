@@ -431,10 +431,10 @@ new one at every instant of the operation, never to neither: so no reader ever s
 
 The start screen is a list, `*start*`, whose rows [dashboard.Screen] makes for the size of its pane, once, and again only when
 that size or the time of the start changes, which the `Settle` of the config looks at after each event; it is drawn bare,
-without the numbers of its lines and the bar of the cursor ([lists.IsBare]). It asks for one tick after the first frame:
-there, its `Idle` takes the time since `Launched`, and looks for the keys of its lines in the bindings, which the first frame
-showed as they come, so that the start pays nothing for the bindings; the frame after shows the time. The start
-reads one small file, the recent ones, and looks whether the five files it shows are still there: no process starts and
-nothing is written.
+without the numbers of its lines and the bar of the cursor ([lists.IsBare]). The first frame shows its banner and its menu,
+with the keys of its lines as they come, and keeps the place of the recent files. It asks for one tick after that frame:
+there, its `Idle` takes the time since `Launched`, reads the one small file of the recent ones, looks whether the five files
+it shows are still there, and looks for the keys of its lines in the bindings; the frame after shows them all, the menu where
+it was. So the first frame waits for no file and no binding; no process starts and nothing is written.
 
 [Speed](performance.md) has the time all of this takes.

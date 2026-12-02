@@ -84,8 +84,8 @@ isNoTime() = list.Last(trimmed([r.Words for r in Screen(dict.Put("Took", missing
 isTimeAbsurd() = list.Last(trimmed([r.Words for r in Screen(dict.Put("Took", 99999.0, pageOf(two, 100, 34)))])) == "Cesia 1.3.0"
 (** Each line that runs something stands for its key, the others for nothing. *)
 isItems() = value.Equal([r.Item for r in Screen(pageOf(two, 100, 34)) if value.IsSome(r.Item)], ["r", "f", "d", "p", "g", "s", "k", "c", "b", "1", "2"])
-(** The colours: the key of a line, its label, its hint and its chord, each a role of core/color. *)
-isColoured() = value.Equal([p[1] for p in [r for r in Screen(pageOf(two, 100, 34)) if r.Item == "f"][1].Parts if str.Trim(p[2]) != ""], [1, 6, 5, 2])
+(** The colours: the key of a line, its label, then its hint and its chord, each a role of core/color: the last two one text. *)
+isColoured() = value.Equal([p[1] for p in [r for r in Screen(pageOf(two, 100, 34)) if r.Item == "f"][1].Parts], [1, 6, 5])
 (** A long name of a file and a long folder are cut, their end kept for the folder. *)
 isCut() = (l -> str.Contains("1   averyveryverylongn…  …ep/deep/", l) and str.EndsWith("deep/deep", l))([r.Words for r in Screen(pageOf(["/home/a/$(str.Repeat(30, "deep/"))averyveryverylongname.ce"], 100, 34)) if r.Item == "1"][1])
 
@@ -173,6 +173,10 @@ isCheckedAtTick() = str.Contains("C-x C-f", wordsOf(startedUnchecked(moved()))) 
   not Moving(ticked(startedUnchecked(moved())))
 isCheckedSame() = wordsOf(ticked(startedUnchecked(moved()))) == wordsOf(startedWith(true, moved())) and wordsOf(ticked(startedWith(true, moved()))) ==
   wordsOf(startedWith(true, moved()))
+(** The first frame keeps the place of the recent files, which the first tick fills: the menu doesn't move. *)
+isRecentAtTick() = (a -> (b -> not str.Contains("The files you open", wordsOf(a)) and str.Contains("Recent files", wordsOf(a)) and
+  str.Contains("The files you open", wordsOf(b)) and rope.LineCount(here(a).Rope) == rope.LineCount(here(b).Rope) and lineOfItem("r", a) == lineOfItem("r", b))(ticked(a)))(
+  startedUnchecked(moved()))
 (** The rows are made once for the page: an event that changes neither the pane nor the time keeps them. *)
 isRowsKept() = value.Equal(lists.Of(here(started())).Rows, lists.Of(here(ticked(played(["down", "up"])))).Rows)
 isTimingMoves() = Moving(dict.Put("Launched", 1.0, dict.Put("Dashboard", dict.Put("Timing", true, Blank()), started()))) and not Moving(started())

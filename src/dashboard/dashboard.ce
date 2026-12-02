@@ -4,7 +4,8 @@
     one line to the next, and C-g leaves it for *scratch*. C-c o s shows it again, C-c f r lists the recent files and C-x p p the recent projects, which
     recent.ce keeps. StartShows of the config chooses what the start shows: "start", this screen, "scratch" or "empty". It is a list (see core/lists),
     read only and drawn bare, without numbers. The start reads one small file, recent.txt, and looks whether the five files it shows are still there: no
-    process starts and nothing is written. src/cemacs.ce adds the hooks of Hooked to the config. *)
+    process starts and nothing is written; the first frame waits for neither, which the first tick after it brings. src/cemacs.ce adds the hooks of Hooked
+    to the config. *)
 use core/color
 use core/commands
 use core/files
@@ -105,12 +106,11 @@ defn menuLines(page, es, lw)
   for k in 1..value.Len(es)
     e = es[k]
     shown = chorded and chords[k] != ""
+    (* The hint and the key anywhere are one text, of one colour: a text fewer to draw on each line. *)
+    rest = "$(if hinted "  $(if shown str.PadRight(hw, " ", e.Hint) else e.Hint end)" else "" end)$(if shown "   $(chords[k])" else "" end)"
     parts = [[color.Keyword, e.Key], [color.Plain, "   $(if hinted or shown str.PadRight(lw, " ", e.Label) else e.Label end)"]]
-    if hinted
-      parts = list.Append([color.Comment, "  $(if shown str.PadRight(hw, " ", e.Hint) else e.Hint end)"], parts)
-    end
-    if shown
-      parts = list.Append([color.Name, "   $(chords[k])"], parts)
+    if rest != ""
+      parts = list.Append([color.Comment, rest], parts)
     end
     out = list.Append(lineOf(parts, e.Key, false), out)
   end
@@ -127,11 +127,17 @@ defn shortPath(path, home)
 end
 
 defn recentLines(page, width, lw)
-  (** The lines of the recent files under the menu, as wide as its block: a heading, then each file with its digit, its name and its folder, cut to fit;
-      or a line that says where they will show. *)
+  (** The lines of the recent files under the menu, as wide as its block: a heading, then each file with its digit, its name and its folder, cut to fit,
+      or a line that says where they will show, then empty lines up to Shown() of them, so that the screen doesn't move when they come: at the start, the
+      first frame shows the heading alone, Files missing, and the first tick after it the files. *)
   heading = lineOf([[color.Comment, "Recent files"]], missing, false)
-  if value.Len(page.Files) == 0
-    return [heading, lineOf([[color.Comment, "The files you open will show here."]], missing, false)]
+  known = if value.IsMissing(page.Files) [] else page.Files end
+  rest = [blank() for k in 1..Shown() - list.Max(1, value.Len(known))]
+  if value.IsMissing(page.Files)
+    return list.Concat([heading, blank()], rest)
+  end
+  if value.Len(known) == 0
+    return list.Concat([heading, lineOf([[color.Comment, "The files you open will show here."]], missing, false)], rest)
   end
   room = width - (1 + 3 + lw + 2)
   out = [heading]
@@ -145,7 +151,7 @@ defn recentLines(page, width, lw)
     end
     out = list.Append(lineOf(parts, "$k", false), out)
   end
-  out
+  list.Concat(out, rest)
 end
 
 defn footerLine(page)
@@ -154,8 +160,7 @@ defn footerLine(page)
   if value.IsMissing(page.Took) or page.Took <= 0.0 or page.Took > 600.0
     return version
   end
-  timed = lineOf([[color.Comment, "Started in"], [color.Number, " $(math.Div(math.Round(page.Took * 1000.0), 1)) ms"], [color.Comment, "  ·  Cesia $(page.Version)"]],
-    missing, true)
+  timed = lineOf([[color.Comment, "Started in $(math.Div(math.Round(page.Took * 1000.0), 1)) ms  ·  Cesia $(page.Version)"]], missing, true)
   if timed.Width <= page.Columns timed else version end
 end
 
@@ -180,7 +185,7 @@ end
 defn Screen(page)
   (** The rows of the start screen for a page: {Files, the recent files shown; Took, the seconds of the start or missing; Version, of Cesia; Home, the folder
       of the person or missing; Columns and Rows, those of the pane; Centre, its middle in columns from the first one, which the gutter moves; Chords, the
-      key of each entry anywhere, by its Key}. Each row is {Words, Parts, Item}, Item the key of a line that runs something, else missing. What doesn't fit
+      key of each entry anywhere, by its Key; Files missing while they are not known yet}. Each row is {Words, Parts, Item}, Item the key of a line that runs something, else missing. What doesn't fit
       the rows goes, in this order: the space between the parts, the recent files, the banner for a line of title; and a pane narrower than the menu
       shows it without its hints, then without its chords, and a line of title for the banner, then the name alone. The whole is centred in the pane.
       The heights are counted first, so that only the lines shown are made. *)
@@ -190,7 +195,7 @@ defn Screen(page)
   width = list.Reduce((w, l) -> list.Max(w, l.Width), 0, menu)
   banner = longest(Banner()) <= page.Columns
   high = if banner value.Len(Banner()) + 2 else 1 end
-  recent = 1 + list.Max(1, value.Len(page.Files))
+  recent = 1 + Shown()
   n = value.Len(menu)
   head = (b -> if b list.Concat([lineOf([[color.Field, l]], missing, true) for l in Banner()], [blank(), lineOf([[color.Comment, Tagline()]], missing, true)]) else
     (named -> [if named.Width <= page.Columns named else lineOf([[color.Field, "Cemacs"]], missing, true) end])(lineOf([[color.Field, "Cemacs"], [color.Comment,
@@ -284,15 +289,14 @@ StartScreen(state) = shown(true, state)
 (** The key of each entry as Entries() gives it, before the bindings say whether it is still bound so: what the first frame shows. *)
 defaults() = dict.Dict([{Key: e.Key, Value: if value.IsMissing(e.Chord) "" else e.Chord end} for e in Entries()])
 
-defn shown(checked, state)
-  (** The state with the start screen: the recent files of recent.txt, read once, those still there, and the key of each entry anywhere, as bound now when
-      checked, else as Entries() gives it, until the first tick after the first frame looks, so that the start pays nothing for the bindings. Its rows
-      are made once, for the page they fit, and again only when the pane or the time of the start changes: see fitted. *)
-  s = loaded(state)
-  paths = Existing(Shown(), Of(s).Files)
-  page = dict.Put("Checked", checked, pageOf(paths, if checked Chords(commands.Bindings(s)) else defaults() end, s))
-  opened = commands.ShowList(Name(), Screen(page), () -> dict.Dict(), s, free = () -> moves(), label = "Go to: ", typed = (words, st) -> went(words, paths, st),
-    bare = true)
+defn shown(now, state)
+  (** The state with the start screen. Shown now, as C-c o s shows it: with the recent files of recent.txt, read once, those still there, and the key of
+      each entry anywhere, as bound now. Else, at the start: with the keys of Entries() and the place of the recent files kept, until the first tick after
+      the first frame reads them and looks for the keys in the bindings, so that the first frame waits for neither. Its rows are made once, for the page
+      they fit, and again only when the pane, the time of the start or these change: see fitted and checked. *)
+  s = if now loaded(state) else state end
+  page = dict.Put("Checked", now, pageOf(if now Existing(Shown(), Of(s).Files) else missing end, if now Chords(commands.Bindings(s)) else defaults() end, s))
+  opened = commands.ShowList(Name(), Screen(page), () -> dict.Dict(), s, free = () -> moves(), label = "Go to: ", typed = went, bare = true)
   b = opened.Buffers[opened.Current]
   opened.Buffers[opened.Current].List = dict.Put("Page", page, lists.Of(b))
   placed(1, 1, opened)
@@ -328,21 +332,14 @@ defn fitted(state)
 end
 
 defn checked(state)
-  (** The state with the keys of the start screen in the current buffer looked for in the bindings, once, if the first frame showed those of Entries(); its
-      rows made again only if one differs. *)
+  (** The state with the start screen in the current buffer completed, once, if the first frame showed it without the recent files and with the keys of
+      Entries(): recent.txt read, the files still there, the keys looked for in the bindings. *)
   page = pageHere(state)
   if value.IsMissing(page) or dict.GetOr("Checked", true, page)
     return state
   end
-  chords = Chords(commands.Bindings(state))
-  now = dict.Put("Checked", true, dict.Put("Chords", chords, page))
-  if value.Equal(chords, page.Chords)
-    s = state
-    s.Buffers[state.Current].List.Page = now
-    s
-  else
-    withPage(now, state)
-  end
+  s = loaded(state)
+  withPage(dict.Merge(page, {Checked: true, Files: Existing(Shown(), Of(s).Files), Chords: Chords(commands.Bindings(s))}), s)
 end
 
 (** The keys of the start screen, over those of the editor: Enter runs the line of the cursor, the arrows, C-n, C-p, Tab and S-tab go to the next line
@@ -379,7 +376,7 @@ end
 (** What the start screen says of a key or a line that runs nothing. *)
 nowhere() = "Press the key at the left of a line, or Enter on it."
 
-defn went(key, paths, state)
+defn went(key, state)
   (** The state after a key typed on the start screen: the entry of that key runs, or the recent file of that digit opens. *)
   for e in Entries()
     if e.Key == key
@@ -387,7 +384,8 @@ defn went(key, paths, state)
     end
   end
   n = str.Number(key)
-  if value.IsInt(n) and n >= 1 and n <= value.Len(paths)
+  paths = dict.GetOr("Files", missing, dict.GetOr("Page", {}, dict.GetOr("List", {}, state.Buffers[state.Current])))
+  if value.IsInt(n) and value.IsSome(paths) and n >= 1 and n <= value.Len(paths)
     return openedFile(paths[n], state)
   end
   commands.Say("$key: nothing here. $(nowhere())", state)
@@ -542,8 +540,8 @@ defn kept(state)
 end
 
 defn Idle(state)
-  (** The state at a tick: at the first one after the first frame, the time the start took, and the keys of the start screen looked for in the bindings;
-      once no key came for a second, the recent files written. *)
+  (** The state at a tick: at the first one after the first frame, the time the start took, and the start screen completed, see checked; once no key came for
+      a second, the recent files written. *)
   d = Of(state)
   s = state
   at = launchedOf(state)
