@@ -33,7 +33,7 @@ it changes nothing:
 (** Your changes to Cemacs: its settings, its keys and what it does at the start. Cemacs made this folder, user/, from tools/user-template the first time it
     started, and never writes to it again; git ignores it, so git pull leaves it as it is. C-c f c opens this file.
     src/cemacs.ce gives Changed the config that Cemacs makes, and runs on what it gives. Under cesia do dev, a change here works at the next key, but FontSize,
-    Theme and Window, which the window reads when it opens, wait for the next start. An app of your own is a folder beside this one, as user/notes/ for
+    Theme and Window, which the window reads when it opens, and StartShows, read at the start, wait for the next start. An app of your own is a folder beside this one, as user/notes/ for
     use user/notes: use it here and merge its keys; a new package needs a restart. cesia test user runs the tests of this folder. *)
 use core/commands
 use src/ui
@@ -49,6 +49,7 @@ defn Changed(config)
   (* c.Theme = () -> ui.Light *)
   (* c.Window = () -> {Width: 1600, Height: 900} *)
   (* c.DeleteToTrash = () -> false *)
+  (* c.StartShows = () -> "scratch" *)
   (* c.Keys = () -> dict.Merge(config.Keys(), {"C-c t": "tools", "C-c t s": commands.Save}) *)
   (* c.Start = s -> commands.SplitRight(config.Start(s)) *)
   c
@@ -64,10 +65,10 @@ value.Equal(Changed(emacs.Config(emacs.Keys)), emacs.Config(emacs.Keys)) --> tru
 `Changed` gets the config, the record of functions that the editor runs on, and gives it back changed: [The config](#the-config)
 lists its fields. `c = config` and then `c.FontSize = ...` make a new record, the one given left as it was; each `(* *)` is
 a comment, which Cesia skips. A field `Changed` doesn't set keeps the value of Cemacs, so a setting that a later version of
-Cemacs adds comes through. So does what Cemacs does at its start, as making `*scratch*`, when your `Start` calls the one it
-gets first, `config.Start(s)`, as the example does. `src/cemacs.ce` calls `Changed` each time the editor reads its config, at each key, so under
-`cesia do dev` a change you save works at the next key, but for `FontSize`, `Theme`, `Window` and `Start`, read only at the
-start: see [Reloading Cemacs while it runs](#reloading-cemacs-while-it-runs).
+Cemacs adds comes through. So does what Cemacs does at its start, as making `*scratch*` and showing the start screen, when
+your `Start` calls the one it gets first, `config.Start(s)`, as the example does. `src/cemacs.ce` calls `Changed` each time the editor reads its config, at each key, so under
+`cesia do dev` a change you save works at the next key, but for `FontSize`, `Theme`, `Window`, `Start` and `StartShows`,
+read only at the start: see [Reloading Cemacs while it runs](#reloading-cemacs-while-it-runs).
 
 A mistake in `config.ce` that keeps it from loading, such as a name that doesn't exist, stops Cemacs at its start, with the
 place of the mistake in the terminal: fix it with another editor, or move `user/` away, and Cemacs makes a new one from the
@@ -80,6 +81,7 @@ template at its next start. [Troubleshooting](troubleshooting.md#at-start) lists
 | `core/` | the core: the buffer, the keys, the frame, the files, the commands, the run of a program. It binds no key and knows no app. |
 | `src/emacs/` | the keys of Emacs and the settings |
 | `src/buffers/`, `src/folders/`, `src/project/`, `src/check/`, `src/output/`, `src/help/` | the apps: the list of buffers, the folder manager, the files of a project, the check, the output as a list, the `?` lists |
+| `src/scratch/`, `src/dashboard/` | `*scratch*`, and the start screen with the recent files and projects |
 | `src/rope/`, `src/history/`, `src/sdl/`, `src/ui/` | the rope, the undo history, the window through SDL3, the theme and the rectangles |
 | `src/cemacs.ce` | the program: it merges the keys of every app, makes the config, gives it to your `Changed`, and opens the window |
 | `tools/user-template/` | the template that `user/` is made from |
@@ -90,20 +92,25 @@ Here is `src/cemacs.ce`, its comments left out:
 ```cesia norun
 use src/buffers
 use src/check
+use src/dashboard
 use src/emacs
 use core/editor
 use src/folders
 use src/help
+use src/ide
+use src/notebook
 use src/output
 use src/project
+use src/scratch
 use user/config as user
 use std/dict
 use std/io
 
-Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()), check.Keys()), output.Keys())
+Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()),
+  check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), dashboard.Keys())
 
 defn Config()
-  c = user.Changed(check.Hooked(emacs.Config(Keys)))
+  c = user.Changed(dashboard.Hooked(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))
   keys = c.Keys
   c.Keys = () -> help.WithHelp(keys())
   c
@@ -114,7 +121,8 @@ io.Print(editor.Start(Config))
 
 [dict.Merge] gives the keys of its second argument the last word, so for a key in two apps, the later one wins.
 `use user/config as user` loads your config, as the package named `user` here, and `Config` gives its `Changed` the config
-of Cemacs: the keys of the apps, the settings and keys of [src/emacs] and the hooks of [check.Hooked]. After your `Changed`,
+of Cemacs: the keys of the apps, the settings and keys of [src/emacs] and the hooks of [check.Hooked], [folders.Hooked],
+[notebook.Hooked], [ide.Hooked], [scratch.Hooked] and [dashboard.Hooked], each over the one before. After your `Changed`,
 [help.WithHelp] adds `?` after every prefix key of the keys it gave, yours too, which lists the keys that follow it.
 
 Cesia stops when a folder that `cesia.toml` names among those of the code is missing, and `cesia.toml` names `user`. So in a
@@ -133,6 +141,7 @@ use src/ui
 use std/value
 [emacs.TabText(), emacs.WheelLines(), emacs.ScrollMargin(), emacs.DragZone(), emacs.FontSize(), emacs.HintDelay(), emacs.CheckDelay(), emacs.DeleteToTrash()] --> ["  ", 3.0, 3, 4, 15, 0.5, 0.5, true]
 [value.Equal(emacs.Theme(), ui.Dark), emacs.Window()] --> [true, {Width: 1280, Height: 720}]
+emacs.StartShows() --> "start"
 ```
 
 | Setting | Unit | What it says | Read |
@@ -148,6 +157,7 @@ use std/value
 | [emacs.Theme] | a record of colours | the theme: [ui.Dark], or [ui.Light], or one of your own with the same fields | once, when the window opens |
 | [emacs.Window] | pixels, `{Width, Height}` | the size of the window when it opens, which you can change after | once, when the window opens |
 | [emacs.Start] | a function from a state to a state | what the editor does at its start, after it opened the files it was given: nothing | once, after the files opened |
+| [emacs.StartShows] | a text | what a start with no file shows: `"start"`, the [start screen](first-steps.md#the-start-screen); `"scratch"`, `*scratch*`, as Cemacs started before the start screen; `"empty"`, an empty buffer, `*scratch*` waiting in the list of buffers; any other word is `"start"` | once, at the start |
 
 ![Cemacs on main.ce in the light theme, ui.Light: black code on white, the keywords in blue, the texts in green, the numbers in blue, with the output of a run.](images/customising-light.png)
 
@@ -171,7 +181,8 @@ end
 ```
 
 `Changed` then gives `MySettings(config)`. With `cesia do dev`, the new value works at its next use; `FontSize`, `Theme` and
-`Window` wait for the next start, since the window reads them once, and `Start` runs at the start only. With `bin/cemacs`,
+`Window` wait for the next start, since the window reads them once, and `Start` runs at the start only, as `StartShows` is
+read then. With `bin/cemacs`,
 every change waits for the next start. A config made without `Theme`, `Window` or `Start`, as a program that calls
 [editor.Start] itself may make, gets the dark theme, 1280 by 720 and nothing.
 
@@ -200,11 +211,11 @@ The editor runs on a config, a record of functions that [emacs.Config] makes, [c
 | `MouseKeys` | the mouse, by the action of its event |
 | `ListKeys` | the keys of every list, over the global ones |
 | `CompleteKeys` | the keys of the list of completions, over the global ones |
-| `TabText`, `WheelLines`, `ScrollMargin`, `DragZone`, `FontSize`, `HintDelay`, `CheckDelay`, `DeleteToTrash`, `Theme`, `Window` | the settings |
+| `TabText`, `WheelLines`, `ScrollMargin`, `DragZone`, `FontSize`, `HintDelay`, `CheckDelay`, `DeleteToTrash`, `Theme`, `Window`, `StartShows` | the settings |
 | `Start` | what the editor does once at its start |
 | `Options` | the options of the command line that the apps take, as `--app` of the cells: see [Install](install.md#starting-it) |
 | `Commands` | the commands that have no key, by name, which `M-x` lists with those of the keys: see [A command of your own](#a-command-of-your-own) |
-| `Idle`, `Saved`, `Moving`, `Wake`, `Settle` | the hooks, which [check.Hooked] and [notebook.Hooked] add: see below |
+| `Idle`, `Saved`, `Moving`, `Wake`, `Settle` | the hooks, which [check.Hooked], [notebook.Hooked] and [dashboard.Hooked] add: see below |
 
 Each field is a function, and so is the config itself: the state of the editor holds the function `Config`, and calls it each
 time it needs a key or a setting, two or three times for a key. That is what makes a change apply at the next key under
@@ -426,7 +437,9 @@ An app that needs to hear of time, or of saves, as the check does, goes through 
 | `Wake(state)` | at each pass of the loop: the seconds until the app needs its next tick, 0 for at once, or `missing` for none; the editor sleeps until the earliest, as the check does for its delay, so a wait costs nothing |
 | `Settle(state)` | after each event, before the screen follows: what an app derives from the buffers, made right before the frame, as the cells make again the fold of a file shown as an app |
 
-[check.Hooked] sets `Idle`, `Saved` and `Wake`, and [notebook.Hooked] `Moving` and `Settle` too. A config without them has hooks that do nothing. To add your own beside those of the check,
+[check.Hooked] sets `Idle`, `Saved` and `Wake`, [notebook.Hooked] `Moving` and `Settle` too, and [dashboard.Hooked] `Idle`, `Saved`,
+`Wake` and `Settle`, to keep the recent files and to tell the time of the start. A config without them has hooks that do
+nothing. To add your own beside those of the check,
 wrap them, so that both run:
 
 ```cesia
@@ -527,7 +540,7 @@ of Cemacs keeps everywhere:
 3. **A new package needs a restart**, as above, one of `user/` too.
 
 What the window reads once waits for the next start whatever the reload: `FontSize`, `Theme` and `Window`; and `Start` runs
-at the start only.
+at the start only, as `StartShows` is read then.
 
 A mistake that doesn't load, a name that doesn't exist or a syntax error, is shown in the terminal that runs `cesia do dev`,
 and the old code stays. A mistake that loads but fails when it runs, such as a function bound to a key with the wrong number

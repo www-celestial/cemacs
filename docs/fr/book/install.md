@@ -138,13 +138,18 @@ premier fichier est une option, et `--` les termine, si bien que `bin/cemacs -- 
 une option qu'aucune app ne prend arrête Cemacs avant que sa fenêtre s'ouvre, avec `cemacs: unknown option --x (known:
 --app)` (option inconnue) sur la sortie d'erreur et le code de sortie 2.
 
-C'est un petit script `bash`. Il trouve le dossier de Cemacs à partir de sa propre place, même à travers un lien
-symbolique, crée `user/` par `tools/user.sh` s'il manque, et lance :
+C'est un petit script `bash`. Il garde l'instant où il a démarré, pris dans `EPOCHREALTIME` de Bash, ce qui ne lance aucun
+processus, trouve le dossier de Cemacs à partir de sa propre place, même à travers un lien symbolique, crée `user/` par
+`tools/user.sh` s'il manque, et lance :
 
 ```bash
 cesia run --allow read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME,ffi=SDL3,ffi=SDL3_ttf --allow "exec=$(readlink -f "$(command -v cesia)")" \
-  "$home/src/cemacs.ce" "$home" "$@"
+  "$home/src/cemacs.ce" "$home" ${started:+"--started=$started"} "$@"
 ```
+
+`--started=` donne cet instant à Cemacs, dont l'[écran de démarrage](first-steps.md#lécran-de-démarrage) se sert pour dire
+ce qu'a pris tout le démarrage ; un Bash plus ancien que la 5.0, qui n'a pas `EPOCHREALTIME`, n'en donne pas, et l'écran de
+démarrage n'affiche alors aucun temps.
 
 Le test de `user/` est un test du shell lui-même, `[ -e "$home/user" ]`, qui ne lance aucun processus : seul le premier
 démarrage lance `tools/user.sh`, qui copie le template à côté de `user/` puis le renomme, pour qu'une copie interrompue ne
@@ -187,10 +192,11 @@ tourne. Elle ouvre
 run = ["tools/dev.sh"]
 ```
 
-`tools/dev.sh` crée `user/` s'il manque, comme le fait `bin/cemacs`, puis montre la commande qu'il lance, et la lance :
+`tools/dev.sh` crée `user/` s'il manque, comme le fait `bin/cemacs`, puis montre la commande qu'il lance, et la lance, avec
+le dossier `.` et l'instant où il a démarré, comme les donne `bin/cemacs` :
 
 ```bash
-cesia run --allow ffi=SDL3,ffi=SDL3_ttf,read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME --allow "exec=$(readlink -f "$(command -v cesia)")" --watch src/cemacs.ce
+cesia run --allow ffi=SDL3,ffi=SDL3_ttf,read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME --allow "exec=$(readlink -f "$(command -v cesia)")" --watch src/cemacs.ce . ${started:+"--started=$started"}
 ```
 
 La tâche est un script et pas le programme lui-même, puisque Cesia lit les dossiers du code avant de lancer un programme,

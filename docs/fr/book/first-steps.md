@@ -1,7 +1,7 @@
 # Premiers pas
 
-Dans ce chapitre, vous ouvrez un fichier, vous apprenez les quelques touches qui permettent d'avancer, vous essayez une
-ligne de Cesia dans `*scratch*`, et vous écrivez du Cesia : les erreurs s'affichent dans les lignes, une touche exécute une
+Dans ce chapitre, vous ouvrez un fichier, vous découvrez l'écran de démarrage, vous apprenez les quelques touches qui
+permettent d'avancer, vous essayez une ligne de Cesia dans `*scratch*`, et vous écrivez du Cesia : les erreurs s'affichent dans les lignes, une touche exécute une
 ligne ou le fichier avec les permissions de son projet, et une autre l'exécute sous le debugger. Pour finir, vous modifiez Cemacs lui-même. Chaque partie mène au chapitre qui la raconte
 en entier.
 
@@ -14,8 +14,8 @@ bin/cemacs notes.ce
 ```
 
 La fenêtre s'ouvre sur `notes.ce`. Un fichier qui n'existe pas encore s'ouvre vide, et il est créé au premier
-enregistrement. Sans fichier, Cemacs ouvre `*scratch*`, un buffer où Cesia tourne tout de suite : voir
-[Essayer Cesia dans \*scratch\*](#essayer-cesia-dans-scratch).
+enregistrement. Sans fichier, Cemacs ouvre son écran de démarrage, où une touche vous mène à un fichier, un dossier, un
+projet ou `*scratch*` : voir [L'écran de démarrage](#lécran-de-démarrage).
 
 Un buffer est un texte que Cemacs garde en mémoire, le plus souvent le texte d'un fichier : vous modifiez le buffer, et
 l'enregistrer l'écrit dans le fichier. Jusque-là, le fichier sur le disque ne change pas. Plusieurs buffers peuvent être
@@ -49,6 +49,50 @@ La fenêtre a quatre parties, de haut en bas :
 Le chapitre [Fenêtre et panes](windows.md) raconte chaque partie en entier.
 
 ![Cemacs sur main.ce après une exécution : le code et ses numéros de ligne, la mode line avec main.ce, 1:0 et Cesia, la sortie terminée avec le code 0 et les trois lignes que le programme a écrites, et la prompt line qui dit Running et le chemin du fichier.](../../book/images/first-steps-window.png)
+
+## L'écran de démarrage
+
+Lancé sans fichier, comme `bin/cemacs` seul, Cemacs ouvre son écran de démarrage, `*start*`, comme Doom Emacs ouvre son
+dashboard (son tableau de bord) : son nom, un menu des endroits où aller, les fichiers que vous avez ouverts en dernier, et
+ce qu'a pris le démarrage. Il n'est fait que de texte, dans les couleurs du thème, et se recentre dans son pane chaque fois
+que la fenêtre change de taille.
+
+![L'écran de démarrage dans le thème clair : CEMACS en grandes lettres faites de blocs, a simple Emacs, written in Cesia en dessous, puis neuf lignes, chacune avec sa lettre, de r Find a recent file à b Read the book, une indication en gris et la touche qui fait la même chose partout, comme C-x C-f ; en dessous, Recent files et quatre fichiers de la boutique avec leurs dossiers ; en bas, Started in 52 ms et la version de Cesia.](../../book/images/first-steps-start.png)
+
+![Le même écran de démarrage dans le thème sombre, les lettres de CEMACS en rose, les touches de gauche en orange et celles de droite en bleu.](../../book/images/first-steps-start-dark.png)
+
+Chaque ligne du menu a une lettre à sa gauche, qui la lance, et à sa droite la touche qui fait la même chose partout dans
+Cemacs, pour que l'écran de démarrage apprenne les touches à mesure qu'on s'en sert :
+
+| Lettre | Ligne | Ce qu'elle ouvre | Partout |
+|---|---|---|---|
+| `r` | Find a recent file | la liste des fichiers que vous avez ouverts en dernier, le dernier d'abord : taper du texte la filtre, Enter en ouvre un | `C-c f r` |
+| `f` | Open a file | la question `Find file: `, où Tab complète le nom | `C-x C-f` |
+| `d` | Open a folder | le gestionnaire de dossiers, sur le dossier où Cemacs a démarré | `C-x d` |
+| `p` | Open a project | la liste des projets de vos fichiers récents ; Enter liste les fichiers de l'un d'eux | `C-x p p` |
+| `g` | Search the project | chaque ligne du projet qui contient certains mots | `C-x p g` |
+| `s` | Go to `*scratch*` | `*scratch*`, où Cesia tourne tout de suite : voir [plus bas](#essayer-cesia-dans-scratch) | |
+| `k` | Show the keys | chaque touche sous `C-c`, avec ce qu'elle fait | `C-c ?` |
+| `c` | Change the settings | votre config, `user/config/config.ce` : voir [Modifier Cemacs](#modifier-cemacs) | `C-c f c` |
+| `b` | Read the book | la première page de ce livre, `docs/book/index.md`, avec ses chapitres | |
+
+Les chiffres `1` à `5` ouvrent les fichiers récents listés sous le menu. Les flèches, `C-n` et `C-p`, ou Tab et Shift-Tab,
+vont d'une ligne qui lance quelque chose à la suivante, et Enter lance la ligne du curseur ; un clic sur une ligne la lance
+aussi. `C-g` quitte l'écran de démarrage pour `*scratch*`, et `C-c o s` le fait revenir de n'importe où. Une touche liée à
+autre chose dans votre config affiche cette autre touche à la place, ou aucune.
+
+Les fichiers récents sont ceux que vous avez ouverts dans Cemacs, le dernier d'abord, vingt au plus, chacun noté quand son
+buffer devient celui que vous modifiez. Le projet d'un fichier est le dépôt Git qui le contient, le dossier au-dessus de lui
+qui a un `.git`. Les deux listes sont gardées dans le dossier de vos données, `~/.local/share/cemacs/recent.txt` ou
+`$XDG_DATA_HOME/cemacs/`, à côté de `*scratch*`, une seconde après votre dernière touche et quand Cemacs se termine ; un
+fichier qui n'est plus là n'est pas montré. Rien dans ce fichier ne s'exécute jamais : ses chemins sont affichés, et ouverts
+quand vous le demandez.
+
+La ligne du bas donne le temps qui va de la commande `bin/cemacs` à la première image de la fenêtre, tel que Cemacs l'a
+mesuré à ce démarrage, puis la version de Cesia. `bin/cemacs` donne à Cemacs l'instant où il a démarré, que Bash 5 garde
+sans lancer aucun programme : lancé autrement, la ligne n'affiche que la version. `StartShows` dans votre config choisit ce
+que montre un démarrage sans fichier, l'écran de démarrage, `*scratch*` ou un buffer vide : voir
+[Les réglages](customising.md#les-réglages).
 
 ## Les touches
 
@@ -104,8 +148,8 @@ connaître : `C-c`, puis regardez. [Touches](keys.md) liste chaque touche.
 
 ## Essayer Cesia dans \*scratch\*
 
-Lancé sans fichier, Cemacs ouvre `*scratch*` (le brouillon) : un buffer de Cesia qui n'a besoin d'aucun fichier, où une
-ligne tourne tout de suite, comme le `*scratch*` d'Emacs. Il commence par un commentaire qui donne le jour et la version de
+`*scratch*` (le brouillon), que `s` ouvre depuis l'écran de démarrage, est un buffer de Cesia qui n'a besoin d'aucun
+fichier, où une ligne tourne tout de suite, comme le `*scratch*` d'Emacs. Il commence par un commentaire qui donne le jour et la version de
 Cesia, puis la *ligne du jour* : un exemple de la bibliothèque standard de Cesia, un autre chaque jour, sous les lignes `use`
 dont il a besoin.
 

@@ -100,6 +100,17 @@ These are the messages of the commands, in the order of the chapters. A message 
 | `Can't run git: no such file or directory.` | `git` is not on the `PATH`: install it |
 | `git ls-files failed: REASON` | Git found the repository but couldn't list it; REASON is Git's own words |
 
+### The start screen and the recent files
+
+| Message | What happened, and what to do |
+|---|---|
+| `KEY: nothing here. Press the key at the left of a line, or Enter on it.` | a key on the [start screen](first-steps.md#the-start-screen) that no line has |
+| `Press the key at the left of a line, or Enter on it.` | Enter or a click on a line of the start screen that runs nothing, as the banner |
+| `No recent file yet: each file you open is kept here.` | `C-c f r`, or `r`, before any file was opened, or when none of them is still there |
+| `No recent project yet: the Git repository of each file you open is kept here.` | `C-x p p`, or `p`, before any file of a Git repository was opened |
+| `PATH is no longer there.` | a recent file that was moved or deleted after the list showed it: nothing opens |
+| `The recent files can't be kept: REASON` | `recent.txt` couldn't be written in the folder of your data; REASON is the system's words. It is said once, and tried again when another file opens |
+
 ### Searching a project
 
 | Message | What happened |

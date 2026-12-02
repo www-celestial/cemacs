@@ -44,7 +44,8 @@ presse-papiers quand il n'y a pas de fenêtre), `Chorded`, `Chain` (true après 
 plus tardif a ajouté `Still`, `Breaks`, `Checking`, `Hovering` (le bloc sous la souris qui veut ses mouvements) et `Options`
 (les options de la ligne de commande, comme `--app`), lus par
 un `match` avec une valeur par défaut, pour la raison que donne
-[Modifier Cemacs](customising.md#recharger-cemacs-pendant-quil-tourne).
+[Modifier Cemacs](customising.md#recharger-cemacs-pendant-quil-tourne) ; de même `Launched` (l'instant où `bin/cemacs` a
+démarré) et `Dashboard` (les fichiers récents et le temps du démarrage, voir [dashboard.Of]).
 
 Un buffer, fait par [text.Of], contient `Rope` (son texte), `Cursor`, `Mark`, `Origin` (ce qui a posé la mark : `"key"`,
 `"shift"`, `"mouse"`, ou `""`), `History`, `Version`, `Clock`, `Saved`, `Path`, `Disk` (la taille et l'heure de son fichier
@@ -458,7 +459,8 @@ ne garantit pas.
 `src/cemacs.ce` appelle [editor.Start] avec la config, la fonction qui donne la config de Cemacs telle que l'a changée le
 `Changed` de `user/config`. Il :
 
-1. prend le dossier de Cemacs dans son premier argument, ou `.` s'il n'y en a pas ;
+1. prend le dossier de Cemacs dans son premier argument, ou `.` s'il n'y en a pas, puis l'instant où `bin/cemacs` a
+   démarré, `--started=`, quand il vient juste après, que l'état garde comme `Launched` (voir [editor.Launched]) ;
 2. lit la config une fois, pour ce dont la fenêtre a besoin à son démarrage : son `FontSize`, son `Theme` et son `Window`,
    les deux derniers par un `match` avec une valeur par défaut, [ui.Dark] et 1280 sur 720, pour une config faite sans eux,
    comme le demande la deuxième règle du [rechargement](customising.md#recharger-cemacs-pendant-quil-tourne) ;
@@ -468,10 +470,17 @@ ne garantit pas.
    [view.LineGap], un pixel ;
 5. fait le premier état, avec un buffer vide et le thème, puis ouvre les fichiers donnés après le dossier, dans l'ordre :
    un buffer vide auquel rien n'a touché cède sa place au premier ; puis fait tourner une fois le `Start` de la config sur
-   cet état, ou rien pour une config qui n'en a pas, ce qui crée `*scratch*` (voir [src/scratch]) avant le `Start` de la
-   personne, et le met en place comme après une touche : le pane modifié sur le
-   buffer courant, chaque écran sur son curseur, le titre de la fenêtre ;
+   cet état, ou rien pour une config qui n'en a pas, ce qui crée `*scratch*` (voir [src/scratch]) puis, sans fichier,
+   montre ce que demande `StartShows`, l'écran de démarrage par défaut (voir [src/dashboard]), avant le `Start` de la
+   personne, et le met en place comme après une touche : le pane modifié sur le buffer courant, chaque écran sur son
+   curseur, le titre de la fenêtre ;
 6. fait tourner la boucle jusqu'à ce que la mise à jour donne `missing`, puis ferme la fenêtre et donne `Ok(missing)`, que
    `src/cemacs.ce` affiche.
+
+L'écran de démarrage est une liste, `*start*`, dont une fonction fait les rangées à partir de l'état, pour qu'un changement
+de taille de la fenêtre le recentre ; il est dessiné nu, sans les numéros de ses lignes ni la barre du curseur
+([lists.IsBare]). Il demande un tick (un battement d'horloge) après la première image : là, son `Idle` prend le temps écoulé
+depuis `Launched`, et l'image suivante l'affiche. Le démarrage lit un petit fichier, celui des récents, et regarde si les cinq
+fichiers qu'il montre sont toujours là : aucun processus ne démarre et rien n'est écrit.
 
 [Vitesse](performance.md) donne le temps que prend tout cela.

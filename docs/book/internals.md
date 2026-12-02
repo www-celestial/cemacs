@@ -40,7 +40,8 @@ a character of the code font), `Look` (the theme and the widths of the fonts), `
 `Chorded`, `Chain` (true after `C-k`), `Dragging`, `Pressed`, `Wheel`, `Ending`, `Title`, `Config`, `Home` (the folder of
 Cemacs), `Second`, `Panes`, `Pane`, `Waited`, `Hints` and `Chords`. Later code added `Still`, `Breaks`, `Checking`,
 `Hovering` (the block under the mouse that wants its moves) and `Options` (the options of the command line, as `--app`), read
-through a `match` with a default, for the reason [Changing Cemacs](customising.md#reloading-cemacs-while-it-runs) tells.
+through a `match` with a default, for the reason [Changing Cemacs](customising.md#reloading-cemacs-while-it-runs) tells; so are
+`Launched` (the instant `bin/cemacs` started) and `Dashboard` (the recent files and the time of the start, see [dashboard.Of]).
 
 A buffer, made by [text.Of], holds `Rope` (its text), `Cursor`, `Mark`, `Origin` (what set the mark: `"key"`, `"shift"`,
 `"mouse"`, or `""`), `History`, `Version`, `Clock`, `Saved`, `Path`, `Disk` (the size and time of its file when read),
@@ -412,7 +413,8 @@ new one at every instant of the operation, never to neither: so no reader ever s
 `src/cemacs.ce` calls [editor.Start] with the config, the function that gives the config of Cemacs as the `Changed` of
 `user/config` changed it. It:
 
-1. takes the folder of Cemacs from its first argument, or `.` with none;
+1. takes the folder of Cemacs from its first argument, or `.` with none, then the instant `bin/cemacs` started, `--started=`,
+   when it comes first after it, which the state keeps as `Launched` (see [editor.Launched]);
 2. reads the config once, for what the window needs at its start: its `FontSize`, its `Theme` and its `Window`, the last two
    through a `match` with a default, [ui.Dark] and 1280 by 720, for a config made without them, as the second rule of
    [the reload](customising.md#reloading-cemacs-while-it-runs) asks;
@@ -421,9 +423,16 @@ new one at every instant of the operation, never to neither: so no reader ever s
 4. measures the code font: a character is as wide as `M`, and a line as high as `Ag` plus [view.LineGap], one pixel;
 5. makes the first state, with one empty buffer and the theme, then opens the files given after the folder, in order: an
    empty buffer that nothing touched gives its place to the first one; then runs the `Start` of the config once on that
-   state, or nothing for a config without one, which makes `*scratch*` (see [src/scratch]) before the person's own `Start`, and settles it as after a key: the pane being edited on the current buffer,
-   each screen on its cursor, the title of the window;
+   state, or nothing for a config without one, which makes `*scratch*` (see [src/scratch]) and then, with no file, shows
+   what `StartShows` asks, the start screen by default (see [src/dashboard]), before the person's own `Start`, and settles it
+   as after a key: the pane being edited on the current buffer, each screen on its cursor, the title of the window;
 6. runs the loop until the update gives `missing`, then closes the window and gives `Ok(missing)`, which `src/cemacs.ce`
    prints.
+
+The start screen is a list, `*start*`, whose rows a function makes from the state, so that a change of the size of the window
+centres it again; it is drawn bare, without the numbers of its lines and the bar of the cursor ([lists.IsBare]). It asks for
+one tick after the first frame: there, its `Idle` takes the time since `Launched`, and the frame after shows it. The start
+reads one small file, the recent ones, and looks whether the five files it shows are still there: no process starts and
+nothing is written.
 
 [Speed](performance.md) has the time all of this takes.

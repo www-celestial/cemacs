@@ -44,6 +44,13 @@ what a key can lead to, so no key has to be learnt before the start.
 
 ### Editing
 
+- A start screen, `*start*`, when Cemacs starts with no file, as Doom Emacs's dashboard: CEMACS in letters of blocks drawn
+  for it, a menu of where to go, each line with its letter, a hint and the key that does the same anywhere, the five files
+  opened last, and the time from `bin/cemacs` to the first frame, measured at that start, with the version of Cesia. A
+  letter, Enter or a click runs a line; it is text only, centred again when the window changes size. `C-c o s` shows it
+  again, `C-c f r` lists the recent files and `C-x p p` the recent projects, their Git repositories, both kept in
+  `recent.txt` beside `*scratch*`, written once Cemacs rests and when it ends; `StartShows` chooses the start screen,
+  `*scratch*` as before, or an empty buffer.
 - The keys of Emacs, and groups of keys under `C-c`, as in Doom Emacs: `C-c f` files, `C-c s` search, `C-c c` code, `C-c t`
   tests, `C-c g` Git, `C-c e` cells; a band of hints shows what can follow a key, and `?` after a first key lists its pairs.
 - Buffers and panes, a buffer list, and a manager of folders on `C-x d`, with the trash.
@@ -69,8 +76,8 @@ what a key can lead to, so no key has to be learnt before the start.
 
 ### Cesia in the editor
 
-- `*scratch*`, a buffer where Cesia runs at once with no file: the first one when Cemacs starts with no file, in the list of
-  buffers otherwise. A header with the day and the version of Cesia, then the line of the day, one of 62 examples of the
+- `*scratch*`, a buffer where Cesia runs at once with no file: behind the start screen when Cemacs starts with no file, `s`
+  there, and in the list of buffers. A header with the day and the version of Cesia, then the line of the day, one of 62 examples of the
   standard library, a new one each day, with its `use` lines. Its text is kept by itself in the folder of the person's
   data, `~/.local/share/cemacs/scratch.ce`, through a new file renamed over the old, and comes back at the next start;
   nothing asks to save it, and `C-x C-s` saves it as a file of its own. The start reads that one file and starts nothing.
@@ -182,7 +189,7 @@ what a key can lead to, so no key has to be learnt before the start.
 - Every chapter that shows something on the screen shows it in a picture of Cemacs itself, in English and in French, each
   with words for those who can't see it: the window and the band of hints, completion and a selection, two panes, a search
   of a buffer and of a project, the folders and the buffers, Git's state, diff and blame, the shell, the tests and a stop
-  of the debugger, the marks of the check, the list of `C-c ?`, both themes, the graphs, tables, sliders, inputs and
+  of the debugger, the marks of the check, the list of `C-c ?`, the start screen, both themes, the graphs, tables, sliders, inputs and
   animations of the cells, the documentation and the references of a name. `tools/shots.ce` makes them all again after a
   change of how Cemacs looks: it runs Cemacs as it comes under SDL's dummy driver, plays the keys and the mouse of each
   shot through its update, and saves its pixels with `SDL_SavePNG`, which needs SDL 3.4. `tools/shots.ce --cesia FOLDER`
