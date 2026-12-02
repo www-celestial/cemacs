@@ -1,0 +1,528 @@
+(** The start screen of Cemacs, *start*, as the dashboard of Doom Emacs: the first buffer when Cemacs starts with no file, in text alone, centred in its pane
+    and again at each change of its size. Its banner, a line under it, a menu of where to go, each line with its key, a hint and the key that does the same
+    anywhere, the files opened last, and the time the start took. A key at the left of a line, Enter on it, or a click runs it; the arrows, C-n and C-p go from
+    one line to the next, and C-g leaves it for *scratch*. C-c o s shows it again, C-c f r lists the recent files and C-x p p the recent projects, which
+    recent.ce keeps. StartShows of the config chooses what the start shows: "start", this screen, "scratch" or "empty". It is a list (see core/lists),
+    read only and drawn bare, without numbers. The start reads one small file, recent.txt, and looks whether the five files it shows are still there: no
+    process starts and nothing is written. src/cemacs.ce adds the hooks of Hooked to the config. *)
+use core/color
+use core/commands
+use core/files
+use core/lists
+use core/text
+use core/view
+use src/emacs
+use src/folders
+use src/help
+use src/ide
+use src/project
+use src/scratch
+use std/cesia
+use std/dict
+use std/list
+use std/math
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+(** The name of the buffer. *)
+Name() = "*start*"
+
+(** The keys that work everywhere: C-c o s shows the start screen, C-c f r the recent files, C-x p p the recent projects, as in Emacs. *)
+Keys() = {"C-c o s": StartScreen, "C-c f r": RecentFiles, "C-x p p": RecentProjects}
+
+(** How many of the recent files the start screen shows, each with its digit. *)
+Shown() = 5
+
+(* ---- What the start screen offers *)
+
+defn Entries()
+  (** The lines of the menu, in order: the Key that runs one on the start screen, its Label and its Hint, the Chord that does the same anywhere and the
+      function Bound to it, which tells whether it is still bound so, and what Run does on the start screen. Each runs something Cemacs has. *)
+  [{Key: "r", Label: "Find a recent file", Hint: "files you opened lately", Chord: "C-c f r", Bound: RecentFiles, Run: RecentFiles},
+    {Key: "f", Label: "Open a file", Hint: "by its path; Tab completes", Chord: "C-x C-f", Bound: commands.FindFile, Run: commands.FindFile},
+    {Key: "d", Label: "Open a folder", Hint: "the folder manager", Chord: "C-x d", Bound: folders.Open, Run: folders.Open},
+    {Key: "p", Label: "Open a project", Hint: "a recent one, then its files", Chord: "C-x p p", Bound: RecentProjects, Run: RecentProjects},
+    {Key: "g", Label: "Search the project", Hint: "every line with some words", Chord: "C-x p g", Bound: ide.Search, Run: ide.Search},
+    {Key: "s", Label: "Go to *scratch*", Hint: "Cesia that runs at once", Chord: missing, Bound: missing, Run: ToScratch},
+    {Key: "k", Label: "Show the keys", Hint: "every key under C-c", Chord: "C-c ?", Bound: help.ShowKeys, Run: s -> help.Show("C-c", s)},
+    {Key: "c", Label: "Change the settings", Hint: "user/config/config.ce", Chord: "C-c f c", Bound: emacs.OpenConfig, Run: s -> emacs.OpenConfig(left(s))},
+    {Key: "b", Label: "Read the book", Hint: "the chapters of Cemacs", Chord: missing, Bound: missing, Run: ReadBook}]
+end
+
+(** The banner: CEMACS in letters of half blocks, four rows high, drawn for Cemacs. *)
+Banner() = ["▄▀▀▀▀▀  █▀▀▀▀▀  █▄   ▄█  ▄▀▀▀▀▄  ▄▀▀▀▀▀  ▄▀▀▀▀▀", "█       █▄▄▄▄   █ ▀▄▀ █  █    █  █       ▀▄▄▄▄", "█       █       █     █  █▀▀▀▀█  █            █",
+  "▀▄▄▄▄▄  █▄▄▄▄▄  █     █  █    █  ▀▄▄▄▄▄  ▄▄▄▄▄▀"]
+
+(** The line under the banner. *)
+Tagline() = "a simple Emacs, written in Cesia"
+
+defn chordOf(e, bindings)
+  (** The key that runs the function of an entry anywhere, as bindings give them: its Chord while it is bound so, or else the shortest key bound to it, or
+      "" for none. *)
+  if value.IsMissing(e.Bound)
+    return ""
+  end
+  if dict.Has(e.Chord, bindings) and bindings[e.Chord] == e.Bound
+    return e.Chord
+  end
+  others = [k for k in list.Sort(dict.Keys(bindings)) if bindings[k] == e.Bound]
+  if value.Len(others) == 0 "" else list.SortBy(k -> value.Len(str.Split(" ", k)), others)[1] end
+end
+
+(** The key that runs each entry anywhere, by its Key, as the bindings give them: see chordOf. *)
+Chords(bindings) = dict.Dict([{Key: e.Key, Value: chordOf(e, bindings)} for e in Entries()])
+
+(* ---- The screen, as rows of a list: pure, so that the tests read it at any size *)
+
+(** A line of the screen, before it is placed: its colored parts, [role, words] with a role of core/color, what it stands for, and whether it is centred
+    alone, or with the block of the menu. *)
+lineOf(parts, item, alone) = {Parts: parts, Item: item, Alone: alone}
+
+widthOf(l) = list.Reduce((w, p) -> w + value.Len(p[2]), 0, l.Parts)   (** The characters of a line. *)
+
+(** The longest of some texts, in characters. *)
+longest(words) = list.Reduce((w, x) -> list.Max(w, value.Len(x)), 0, words)
+
+(** A text cut to n characters, its end shown by …. *)
+cut(n, words) = if value.Len(words) <= n words else if n < 1 "" else "$(str.Join("", list.Take(n - 1, str.Chars(words))))…" end
+
+(** A text cut to n characters from its start, as a path whose end matters: …end. *)
+cutStart(n, words) = if value.Len(words) <= n words else "…$(str.Join("", list.Skip(value.Len(words) - n + 1, str.Chars(words))))" end
+
+defn menuLines(page)
+  (** The lines of the menu for the columns of the page: the key, the label, the hint and the chord where they fit; without the hint where it doesn't, and
+      without the chord where even that doesn't. *)
+  es = Entries()
+  chords = [dict.GetOr(e.Key, "", page.Chords) for e in es]
+  lw = longest([e.Label for e in es])
+  hw = longest([e.Hint for e in es])
+  cw = longest(chords)
+  hinted = 1 + 3 + lw + 2 + hw + 3 + cw <= page.Columns
+  chorded = hinted or 1 + 3 + lw + 3 + cw <= page.Columns
+  out = []
+  for k in 1..value.Len(es)
+    e = es[k]
+    parts = [[color.Keyword, e.Key], [color.Plain, "   "]]
+    tail = []
+    if hinted
+      tail = [[color.Plain, "  "], [color.Comment, if chords[k] == "" e.Hint else str.PadRight(hw, " ", e.Hint) end]]
+    end
+    if chorded and chords[k] != ""
+      tail = list.Concat(if hinted tail else [] end, [[color.Plain, "   "], [color.Name, chords[k]]])
+    end
+    label = if value.Len(tail) > 0 str.PadRight(lw, " ", e.Label) else e.Label end
+    out = list.Append(lineOf(list.Concat(list.Append([color.Plain, label], parts), tail), e.Key, false), out)
+  end
+  out
+end
+
+defn shortPath(path, home)
+  (** A path with the folder of the person written ~, as a shell writes it. *)
+  if value.IsSome(home) and home != "" and (path == home or str.StartsWith("$home/", path))
+    "~$(str.Join("", list.Skip(value.Len(home), str.Chars(path))))"
+  else
+    path
+  end
+end
+
+defn recentLines(page, width)
+  (** The lines of the recent files under the menu, as wide as its block: a heading, then each file with its digit, its name and its folder, cut to fit;
+      or a line that says where they will show. *)
+  heading = lineOf([[color.Comment, "Recent files"]], missing, false)
+  if value.Len(page.Files) == 0
+    return [heading, lineOf([[color.Comment, "The files you open will show here."]], missing, false)]
+  end
+  lw = longest([e.Label for e in Entries()])
+  room = width - (1 + 3 + lw + 2)
+  out = [heading]
+  for k in 1..value.Len(page.Files)
+    p = page.Files[k]
+    name = folders.BaseName(p)
+    parts = [[color.Keyword, "$k"], [color.Plain, "   "]]
+    if room >= 8
+      parts = list.Concat(parts, [[color.Plain, str.PadRight(lw, " ", cut(lw, name))], [color.Plain, "  "], [color.Comment, cutStart(room, shortPath(folders.Parent(p), page.Home))]])
+    else
+      parts = list.Append([color.Plain, cut(list.Max(1, width - 4), name)], parts)
+    end
+    out = list.Append(lineOf(parts, "$k", false), out)
+  end
+  out
+end
+
+defn footerLine(page)
+  (** The line at the bottom: the time the start took, from the launcher to the first frame, when it was measured and fits, and the version of Cesia. *)
+  version = [color.Comment, "Cesia $(page.Version)"]
+  if value.IsMissing(page.Took) or page.Took <= 0.0 or page.Took > 600.0
+    return lineOf([version], missing, true)
+  end
+  ms = math.Div(math.Round(page.Took * 1000.0), 1)
+  timed = lineOf([[color.Comment, "Started in "], [color.Number, "$ms ms"], [color.Comment, "  ·  "], version], missing, true)
+  if widthOf(timed) <= page.Columns timed else lineOf([version], missing, true) end
+end
+
+defn stacked(parts, gap)
+  (** The groups of lines, one after the other, gap empty lines between two. *)
+  out = []
+  for k in 1..value.Len(parts)
+    if k > 1
+      out = list.Concat(out, [lineOf([], missing, true) for n in 1..gap])
+    end
+    out = list.Concat(out, parts[k])
+  end
+  out
+end
+
+defn padFor(width, page)
+  (** The spaces before a line of width characters, so that its middle is the middle of the pane: Centre is that middle, in columns from the first one,
+      and the line never goes past the last column when it fits. *)
+  if width >= page.Columns
+    return 0
+  end
+  list.Max(0, list.Min(math.Div(math.Round(page.Centre - width / 2.0), 1), page.Columns - width))
+end
+
+defn Screen(page)
+  (** The rows of the start screen for a page: {Files, the recent files shown; Took, the seconds of the start or missing; Version, of Cesia; Home, the folder
+      of the person or missing; Columns and Rows, those of the pane; Centre, its middle in columns from the first one, which the gutter moves; Chords, the
+      key of each entry anywhere, by its Key}. Each row is {Words, Parts, Item}, Item the key of a line that runs something, else missing. What doesn't fit
+      the rows goes, in this order: the space between the parts, the recent files, the banner for a line of title; and a pane narrower than the menu
+      shows it without its hints, then without its chords, and a line of title for the banner, then the name alone. The whole is centred in the pane. *)
+  menu = menuLines(page)
+  width = list.Reduce((w, l) -> list.Max(w, widthOf(l)), 0, menu)
+  recents = recentLines(page, width)
+  named = [[color.Field, "Cemacs"], [color.Comment, "  ·  $(Tagline())"]]
+  title = [lineOf(if widthOf(lineOf(named, missing, true)) <= page.Columns named else [named[1]] end, missing, true)]
+  banner = [lineOf([[color.Field, b]], missing, true) for b in Banner()]
+  top = if longest(Banner()) <= page.Columns list.Concat(banner, [lineOf([], missing, true), lineOf([[color.Comment, Tagline()]], missing, true)]) else title end
+  foot = [footerLine(page)]
+  tries = [stacked([top, menu, recents, foot], 2), stacked([top, menu, recents, foot], 1), stacked([top, menu, foot], 1), stacked([title, menu, foot], 1)]
+  fitting = [t for t in tries if value.Len(t) <= page.Rows]
+  lines = if value.Len(fitting) > 0 fitting[1] else menu end
+  block = padFor(width, page)
+  above = [lineOf([], missing, true) for n in 1..list.Max(0, math.Div(page.Rows - value.Len(lines), 2))]
+  out = []
+  for l in list.Concat(above, lines)
+    if value.Len(l.Parts) == 0
+      out = list.Append({Words: "", Item: l.Item}, out)
+    else
+      spaces = str.Repeat(if l.Alone padFor(widthOf(l), page) else block end, " ")
+      parts = list.Prepend([color.Plain, spaces], l.Parts)
+      out = list.Append({Words: str.Join("", [p[2] for p in parts]), Parts: parts, Item: l.Item}, out)
+    end
+  end
+  out
+end
+
+(* ---- The state the start screen keeps: the recent files and projects, and the time of the start *)
+
+defn Blank()
+  (** What the start screen keeps in the state, as Dashboard, before anything is read: Files and Projects, the recent ones, the last first; Fresh, the files
+      noted since the last write; Last, the path of the last buffer noted, as it was written; Read, whether recent.txt was read; Path, that file, or missing
+      to keep nothing; Home, the folder of the person; Timing, whether the start showed this screen and waits to tell its time; Took, that time. *)
+  {Files: [], Projects: [], Fresh: [], Last: missing, Read: false, Path: missing, Home: missing, Timing: false, Took: missing}
+end
+
+defn Of(state)
+  (** What the start screen keeps in a state, or Blank() for a state without it, as one from before this field, or one made without the hooks. *)
+  match state
+    {Dashboard: d} -> d
+    else -> Blank()
+  end
+end
+
+(** The state with what the start screen keeps. *)
+with(d, state) = dict.Put("Dashboard", d, state)
+
+defn launchedOf(state)
+  (** The instant the launcher started, which core/editor reads from --started, or missing. *)
+  match state
+    {Launched: at} -> at
+    else -> missing
+  end
+end
+
+defn loaded(state)
+  (** The state with recent.txt read, once: what was noted before comes first. *)
+  d = Of(state)
+  if d.Read or value.IsMissing(d.Path)
+    return state
+  end
+  disk = Read(d.Path)
+  d.Files = Merged([d.Files, disk.Files])
+  d.Projects = Merged([d.Projects, disk.Projects])
+  d.Read = true
+  with(d, state)
+end
+
+(* ---- The buffer *)
+
+(** Is a buffer the start screen? *)
+isStart(b) = lists.IsList(b) and lists.Of(b).Name == Name() and lists.IsBare(lists.Of(b))
+
+(** The state out of the start screen, back to the buffer it was opened from, for an entry that goes to a buffer: the list closes on the way. *)
+left(state) = (b -> if isStart(b) commands.ToBuffer(lists.Of(b).Back, state) else state end)(state.Buffers[state.Current])
+
+defn pageOf(paths, chords, state)
+  (** The page of the screen in the pane being edited, for Screen: the middle of the pane from the first column of its text, which the gutter moves. *)
+  lay = view.LayoutOf(state)
+  d = Of(state)
+  centre = (lay.Code.Width / 2.0 - view.Gutter) / state.Cell.Width
+  {Files: paths, Took: d.Took, Version: cesia.Version(), Home: d.Home, Columns: lay.Columns, Rows: lay.Rows, Centre: centre, Chords: chords}
+end
+
+defn StartScreen(state)
+  (** Shows the start screen, the cursor on its first line: the recent files of recent.txt, read once, those still there; and the key of each entry, as
+      bound now. *)
+  s = loaded(state)
+  paths = Existing(Shown(), Of(s).Files)
+  chords = Chords(commands.Bindings(s))
+  opened = commands.ShowList(Name(), st -> Screen(pageOf(paths, chords, st)), () -> dict.Dict(), s, free = () -> moves(), label = "Go to: ",
+    typed = (words, st) -> went(words, paths, st), bare = true)
+  placed(1, 1, opened)
+end
+
+(** The keys of the start screen, over those of the editor: Enter runs the line of the cursor, the arrows, C-n, C-p, Tab and S-tab go to the next line
+    that runs something or the one before. *)
+moves() = {"enter": entered, "S-enter": entered, "down": s -> placed(lineHere(s) + 1, 1, s), "C-n": s -> placed(lineHere(s) + 1, 1, s),
+  "tab": s -> placed(lineHere(s) + 1, 1, s), "up": s -> placed(lineHere(s) - 1, -1, s), "C-p": s -> placed(lineHere(s) - 1, -1, s),
+  "S-tab": s -> placed(lineHere(s) - 1, -1, s)}
+
+lineHere(state) = state.Buffers[state.Current].Cursor.Line   (** The line of the cursor. *)
+
+defn placed(from, by, state)
+  (** The cursor on the first line that runs something from line from, going by 1 down or -1 up; where there is none, it stays. *)
+  b = state.Buffers[state.Current]
+  items = lists.Of(b).Items
+  k = from
+  while k >= 1 and k <= value.Len(items) and value.IsMissing(items[k])
+    k += by
+  end
+  if k < 1 or k > value.Len(items)
+    return state
+  end
+  s = state
+  s.Buffers[state.Current] = text.Place(k, 0, b)
+  s
+end
+
+defn entered(state)
+  (** Enter: runs the line of the cursor, as its key does. *)
+  b = state.Buffers[state.Current]
+  item = lists.ItemAt(b)
+  if value.IsMissing(item) commands.Say(nowhere(), state) else lists.TypedOf(lists.Of(b))(item, state) end
+end
+
+(** What the start screen says of a key or a line that runs nothing. *)
+nowhere() = "Press the key at the left of a line, or Enter on it."
+
+defn went(key, paths, state)
+  (** The state after a key typed on the start screen: the entry of that key runs, or the recent file of that digit opens. *)
+  for e in Entries()
+    if e.Key == key
+      return e.Run(state)
+    end
+  end
+  n = str.Number(key)
+  if value.IsInt(n) and n >= 1 and n <= value.Len(paths)
+    return openedFile(paths[n], state)
+  end
+  commands.Say("$key: nothing here. $(nowhere())", state)
+end
+
+defn openedFile(path, state)
+  (** A recent file opened, the list it was chosen from closed; one that is no longer there is a message, not a new file. *)
+  if not sys.Exists(path)
+    return commands.Say("$path is no longer there.", state)
+  end
+  b = state.Buffers[state.Current]
+  commands.OpenFile(path, if lists.IsList(b) commands.ToBuffer(lists.Of(b).Back, state) else state end)
+end
+
+defn ToScratch(state)
+  (** Goes to *scratch*, made again from its kept text when it was closed. *)
+  for k in 1..value.Len(state.Buffers)
+    b = state.Buffers[k]
+    if not lists.IsList(b) and value.IsMissing(b.Path) and view.BufferName(b) == scratch.Name()
+      return commands.ToBuffer(k, state)
+    end
+  end
+  s = scratch.Started(state)
+  commands.ToBuffer(value.Len(s.Buffers), s)
+end
+
+(** Opens the first page of the book of Cemacs, docs/book/index.md in its folder, with the list of its chapters. *)
+ReadBook(state) = commands.OpenFile("$(commands.Home(state))/docs/book/index.md", left(state))
+
+(* ---- The lists of the recent files and projects *)
+
+defn backFrom(fromStart, state)
+  (** C-g in a list of recent files or projects: the filter taken back, or with none the list closed, back to the start screen when it was opened from
+      there. *)
+  l = lists.Of(state.Buffers[state.Current])
+  if l.Filter != "" or not fromStart commands.ListCancel(state) else StartScreen(commands.ToBuffer(l.Back, state)) end
+end
+
+defn pathRows(paths, home)
+  (** The rows of a list of paths: the name, then the folder above it in the color of a comment; the filter reads the whole path. *)
+  names = [folders.BaseName(p) for p in paths]
+  w = longest(names)
+  [{Words: "$(str.PadRight(w, " ", names[k]))  $(shortPath(folders.Parent(paths[k]), home))", Parts: [[color.Plain, str.PadRight(w, " ", names[k])],
+    [color.Plain, "  "], [color.Comment, shortPath(folders.Parent(paths[k]), home)]], Key: paths[k], Item: paths[k]} for k in 1..value.Len(paths)]
+end
+
+defn RecentFiles(state)
+  (** Lists the files opened last, those still there, the last first: typing filters them, Enter opens one. *)
+  s = loaded(state)
+  paths = Existing(Recent(), Of(s).Files)
+  if value.Len(paths) == 0
+    return commands.Say("No recent file yet: each file you open is kept here.", s)
+  end
+  fromStart = isStart(s.Buffers[s.Current])
+  commands.ShowList("Recent files", pathRows(paths, Of(s).Home), () -> {"enter": openedFile}, s, free = () -> {"C-g": st -> backFrom(fromStart, st)},
+    label = "Recent file: ", ranked = true)
+end
+
+defn RecentProjects(state)
+  (** Lists the projects of the files opened last, the Git repositories that hold them, the last first: Enter lists the files of one, as C-x p f does. *)
+  s = loaded(state)
+  paths = Existing(Recent(), Of(s).Projects)
+  if value.Len(paths) == 0
+    return commands.Say("No recent project yet: the Git repository of each file you open is kept here.", s)
+  end
+  fromStart = isStart(s.Buffers[s.Current])
+  commands.ShowList("Recent projects", pathRows(paths, Of(s).Home), () -> {"enter": projectOpened}, s, free = () -> {"C-g": st -> backFrom(fromStart, st)},
+    label = "Project: ", ranked = true)
+end
+
+defn projectOpened(root, state)
+  (** Enter on a project: the list of its files, as C-x p f gives them, or a message. *)
+  s = commands.ToBuffer(lists.Of(state.Buffers[state.Current]).Back, state)
+  match project.Listed(root)
+    result.Ok(found) -> project.Shown(found.Root, found.Paths, s)
+    result.Err(words) -> commands.Say(words, s)
+  end
+end
+
+(* ---- The hooks *)
+
+defn startShows(state)
+  (** What the config of a state wants at a start with no file: "start", "scratch" or "empty"; "start" for a config without StartShows, or another word. *)
+  c = if value.IsFunction(state.Config) state.Config() else {} end
+  f = dict.GetOr("StartShows", missing, c)
+  shows = if value.IsFunction(f) f() else "start" end
+  if shows in ["scratch", "empty"] shows else "start" end
+end
+
+defn Started(state)
+  (** The state at the start, after the files opened and *scratch* was made: with no file, what StartShows asks, the start screen by default, an empty
+      buffer before *scratch*, or *scratch* as it is. The file of the recent ones is read only for the start screen. *)
+  d = Blank()
+  d.Path = StorePath(sys.Env("XDG_DATA_HOME"), sys.Env("HOME"))
+  d.Home = sys.Env("HOME")
+  s = with(d, state)
+  if list.Any([value.IsSome(b.Path) for b in state.Buffers])
+    return s
+  end
+  shows = startShows(state)
+  if shows == "scratch"
+    s
+  else if shows == "empty"
+    s.Buffers = list.Prepend(text.Of("", missing), s.Buffers)
+    s.Current = 1
+    s
+  else
+    d.Timing = true
+    StartScreen(with(d, s))
+  end
+end
+
+defn Noticed(state)
+  (** The state after an event: the file of the current buffer noted first among the recent ones when it changed, once, as Last tells. *)
+  b = state.Buffers[state.Current]
+  if lists.IsList(b) or value.IsMissing(b.Path)
+    return state
+  end
+  d = Of(state)
+  if b.Path == d.Last
+    return state
+  end
+  path = if str.StartsWith("/", b.Path) files.Normal(b.Path) else folders.Absolute(b.Path, sys.Env("PWD")) end
+  d.Last = b.Path
+  if IsKeepable(path)
+    d.Files = Noted(path, d.Files)
+    d.Fresh = Noted(path, d.Fresh)
+  end
+  with(d, state)
+end
+
+(** Do noted files wait to be written? *)
+due(d) = value.Len(d.Fresh) > 0 and value.IsSome(d.Path)
+
+(** Does the start screen wait for a tick: to tell the time of the start, after the first frame, or to write the recent files? *)
+Moving(state) = (d -> (d.Timing and value.IsMissing(d.Took) and value.IsSome(launchedOf(state))) or due(d))(Of(state))
+
+defn kept(state)
+  (** The state with the recent files written, merged with what another Cemacs wrote meanwhile, the projects of the new ones found; a failure is said, and
+      not tried again until another file opens. *)
+  d = Of(state)
+  disk = Read(d.Path)
+  projects = [p for p in [ProjectOf(f) for f in d.Fresh] if value.IsSome(p)]
+  d.Files = Merged([d.Fresh, disk.Files, d.Files])
+  d.Projects = Merged([projects, disk.Projects, d.Projects])
+  d.Fresh = []
+  d.Read = true
+  s = with(d, state)
+  wrote = Write(d.Path, d)
+  if result.IsErr(wrote) commands.Say("The recent files can't be kept: $(wrote.Error)", s) else s end
+end
+
+defn Idle(state)
+  (** The state at a tick: at the first one after the first frame, the time the start took; once no key came for a second, the recent files written. *)
+  d = Of(state)
+  s = state
+  at = launchedOf(state)
+  if d.Timing and value.IsMissing(d.Took) and value.IsSome(at)
+    d.Took = sys.Now() - at
+    s = with(d, state)
+  end
+  if due(d) and commands.Still(s) >= scratch.KeepDelay() kept(s) else s end
+end
+
+(** The state as the editor ends: the recent files written, if some wait. *)
+End(state) = if due(Of(state)) kept(state) else state end
+
+defn clicked(up, event, state)
+  (** The release of the mouse, then, for a click on a line of the start screen that runs something, that line run: a press and a release in the same
+      place, with no drag between. *)
+  click = state.Dragging and value.IsSome(dict.GetOr("Pressed", missing, state))
+  s = up(event, state)
+  b = s.Buffers[s.Current]
+  if click and isStart(b) and value.IsSome(lists.ItemAt(b)) entered(s) else s end
+end
+
+defn withClick(mouse)
+  (** The keys of the mouse, with the release that runs a line of the start screen clicked. *)
+  up = dict.GetOr("up", missing, mouse)
+  if value.IsMissing(up) mouse else dict.Put("up", (event, s) -> clicked(up, event, s), mouse) end
+end
+
+defn Hooked(config)
+  (** A config with the start screen over what it has: its Start shows it after the Start before, as *scratch* is made there; its Idle, its Settle and its
+      End keep the recent files, after or before those of the config; it moves while either needs; a click of its mouse runs a line of the screen. *)
+  c = config
+  start = dict.GetOr("Start", s -> s, config)
+  idle = dict.GetOr("Idle", s -> s, config)
+  moving = dict.GetOr("Moving", s -> false, config)
+  settle = dict.GetOr("Settle", s -> s, config)
+  ending = dict.GetOr("End", s -> s, config)
+  mouse = dict.GetOr("MouseKeys", () -> dict.Dict(), config)
+  c.Start = s -> Started(start(s))
+  c.Idle = s -> Idle(idle(s))
+  c.Moving = s -> moving(s) or Moving(s)
+  c.Settle = s -> Noticed(settle(s))
+  c.End = s -> ending(End(s))
+  c.MouseKeys = () -> withClick(mouse())
+  c
+end
