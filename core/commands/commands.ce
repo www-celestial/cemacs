@@ -1216,14 +1216,15 @@ end
 
 (* ---- Lists: a buffer of rows that an app gives, which typing filters. See lists.ce for what a list holds. *)
 
-defn ShowList(name, rows, rowKeys, state, free = missing, label = missing, typed = missing, ranked = false)
+defn ShowList(name, rows, rowKeys, state, free = missing, label = missing, typed = missing, ranked = false, bare = false)
   (** Opens a list named name. rows is the rows, each {Words, Item} and maybe a Key, which the filter reads in place of the words, or a function that gives
       them from the state, for rows that change with it.
       rowKeys is a function that gives the keys of the list, whose functions take the item under the cursor and the state; free, if given, gives keys that take
       only the state, and so run with no row left. Typing filters the rows, and the ListKeys of the config take the filter back; label, if given, takes the
       place of "Filter: " before it, and typed gets each typed text and the state in place of the filter, which AddToFilter can still grow. With ranked, the
-      rows the filter keeps come the best first, by lists.Score, in place of their order. A list open already gives its place to this one, but one that
-      another pane shows, which stays there, as the folder of the other pane does for the copies of src/folders. *)
+      rows the filter keeps come the best first, by lists.Score, in place of their order; with bare, its rows are drawn as a page, without their numbers
+      and the bar of the cursor, as the start screen of src/dashboard is. A list open already gives its place to this one, but one that another pane shows,
+      which stays there, as the folder of the other pane does for the copies of src/folders. *)
   here = current(state)
   back = if lists.IsList(here) lists.Of(here).Back else state.Current end
   gone = listsLeaving(state)
@@ -1231,7 +1232,7 @@ defn ShowList(name, rows, rowKeys, state, free = missing, label = missing, typed
   back -= value.Len([k for k in gone if k < back])
   b = text.Of("", missing)
   b.List = {Name: name, Rows: rows, Keys: rowKeys, Free: free, Filter: "", Items: [], Back: list.Max(1, list.Min(back, value.Len(s.Buffers))), Shown: missing, Label: label,
-    Typed: typed, Ranked: ranked}
+    Typed: typed, Ranked: ranked, Bare: bare}
   s.Buffers = list.Append(b, s.Buffers)
   s.Current = value.Len(s.Buffers)
   refreshed(s)

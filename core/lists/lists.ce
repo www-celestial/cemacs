@@ -2,8 +2,8 @@
     List field says what each line stands for: {Name, Rows, Keys, Free, Filter, Items, Parts, Back, Shown}. Rows is the rows {Words, Item}, or a function that
     gives them from the state, Keys the keys of the list, Free missing or the keys that need no row, Filter what was typed, Items the item of each line shown,
     Parts their colors, Back the buffer to go back to, Shown, for fixed rows, the rows the last filter kept, in their order, Label missing or the words before
-    the filter, Typed missing or what to do with a typed text in place of filtering, and Ranked whether the rows kept come the best first, by Score, rather
-    than in their order. A row may give Parts, [role, words] each with a role of color.ce, whose words joined are its Words. Everything here is pure:
+    the filter, Typed missing or what to do with a typed text in place of filtering, Ranked whether the rows kept come the best first, by Score, rather
+    than in their order, and Bare whether its rows are drawn as a page, without their numbers and the bar of the cursor. A row may give Parts, [role, words] each with a role of color.ce, whose words joined are its Words. Everything here is pure:
     commands opens and runs lists. *)
 use std/dict
 use std/list
@@ -217,6 +217,15 @@ defn IsRanked(l)
   (** Does a list rank its rows by Score as a filter keeps them, rather than keep their order? Not for a list from before this field. *)
   match l
     {Ranked: r} -> r
+    else -> false
+  end
+end
+
+defn IsBare(l)
+  (** Are the rows of a list drawn as a page, as the start screen draws them: no number of line in the gutter and no bar of the cursor, the band of the
+      line of the cursor alone showing where it is? Not for a list from before this field. *)
+  match l
+    {Bare: b} -> b
     else -> false
   end
 end
