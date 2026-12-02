@@ -429,9 +429,11 @@ new one at every instant of the operation, never to neither: so no reader ever s
 6. runs the loop until the update gives `missing`, then closes the window and gives `Ok(missing)`, which `src/cemacs.ce`
    prints.
 
-The start screen is a list, `*start*`, whose rows a function makes from the state, so that a change of the size of the window
-centres it again; it is drawn bare, without the numbers of its lines and the bar of the cursor ([lists.IsBare]). It asks for
-one tick after the first frame: there, its `Idle` takes the time since `Launched`, and the frame after shows it. The start
+The start screen is a list, `*start*`, whose rows [dashboard.Screen] makes for the size of its pane, once, and again only when
+that size or the time of the start changes, which the `Settle` of the config looks at after each event; it is drawn bare,
+without the numbers of its lines and the bar of the cursor ([lists.IsBare]). It asks for one tick after the first frame:
+there, its `Idle` takes the time since `Launched`, and looks for the keys of its lines in the bindings, which the first frame
+showed as they come, so that the start pays nothing for the bindings; the frame after shows the time. The start
 reads one small file, the recent ones, and looks whether the five files it shows are still there: no process starts and
 nothing is written.
 

@@ -477,10 +477,12 @@ ne garantit pas.
 6. fait tourner la boucle jusqu'à ce que la mise à jour donne `missing`, puis ferme la fenêtre et donne `Ok(missing)`, que
    `src/cemacs.ce` affiche.
 
-L'écran de démarrage est une liste, `*start*`, dont une fonction fait les rangées à partir de l'état, pour qu'un changement
-de taille de la fenêtre le recentre ; il est dessiné nu, sans les numéros de ses lignes ni la barre du curseur
-([lists.IsBare]). Il demande un tick (un battement d'horloge) après la première image : là, son `Idle` prend le temps écoulé
-depuis `Launched`, et l'image suivante l'affiche. Le démarrage lit un petit fichier, celui des récents, et regarde si les cinq
+L'écran de démarrage est une liste, `*start*`, dont [dashboard.Screen] fait les rangées pour la taille de son pane, une fois,
+et de nouveau seulement quand cette taille ou le temps du démarrage change, ce que regarde le `Settle` de la config après
+chaque événement ; il est dessiné nu, sans les numéros de ses lignes ni la barre du curseur ([lists.IsBare]). Il demande un
+tick (un battement d'horloge) après la première image : là, son `Idle` prend le temps écoulé depuis `Launched`, et cherche
+les touches de ses lignes dans les bindings, que la première image a montrées telles qu'elles viennent, pour que le
+démarrage ne paie rien pour les bindings ; l'image suivante affiche le temps. Le démarrage lit un petit fichier, celui des récents, et regarde si les cinq
 fichiers qu'il montre sont toujours là : aucun processus ne démarre et rien n'est écrit.
 
 [Vitesse](performance.md) donne le temps que prend tout cela.

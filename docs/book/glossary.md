@@ -104,6 +104,12 @@ or `+`, or inside a comment. `cesia fmt` moves it with the line that starts the 
 The place between two characters where typing inserts text, a line and a column in Cemacs. Emacs calls it the point. See
 [Editing](editing.md#the-cursor).
 
+## Dashboard
+
+A screen that an editor shows when it starts with nothing to open: where to go from there, with a key for each place, and
+what was opened last. Doom Emacs calls its own the dashboard; Cemacs's is the start screen, `*start*`. See
+[First steps](first-steps.md#the-start-screen).
+
 ## Debug adapter and language server
 
 A language server is a program that knows one language and tells any editor the errors, completions and definitions of its

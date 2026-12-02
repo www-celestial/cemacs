@@ -113,6 +113,12 @@ ligne qui commence le statement, et le Tab de Cemacs aussi. Voir [Édition](edit
 En français : le curseur. L'endroit entre deux caractères où ce que vous tapez s'insère, une ligne et une colonne dans
 Cemacs. Emacs l'appelle le point. Voir [Édition](editing.md#le-curseur).
 
+## Dashboard
+
+En français : le tableau de bord. Un écran qu'un éditeur montre quand il démarre sans rien à ouvrir : où aller de là, avec
+une touche pour chaque endroit, et ce qui a été ouvert en dernier. Doom Emacs appelle le sien le dashboard ; celui de Cemacs
+est l'écran de démarrage, `*start*`. Voir [Premiers pas](first-steps.md#lécran-de-démarrage).
+
 ## Debug adapter and language server
 
 Un language server est un programme qui connaît un langage et donne à n'importe quel éditeur les erreurs, les completions et
