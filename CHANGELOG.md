@@ -209,6 +209,9 @@ Measured on the same machine as the rest, in the book's chapter on performance:
 - A still window sleeps until the next event: 0.0 % of a core at rest instead of 1.4 %, a key read 0.7 ms after it was
   sent instead of 3.1.
 - The start, to the first frame: 51.3 ms with Cesia 1.2 against 57.4 with Cesia 1.1.0; Emacs 89.1, Neovim 13.8, Vim 9.3.
+- The start screen shows its first frame 0.6 ms after what `*scratch*` took, its 700 lines of code cost 1.3 to 1.8 ms more at
+  each start; `recent.txt` and the bindings wait for the tick after the first frame, which a first version read before it,
+  3.1 ms more.
 - A table of a million rows scrolls a screen in 0.48 ms, 4.0 when it asks the session for its rows, 11.3 at most; a cell
   that shows a frame of 1,000 rows appears in 2.62 ms against 2.74 when it showed it as text, and the first frame stays at
   30.84 ms against 30.86 (medians of 21 runs, alternated), as Cesia 1.3 reads a file of more than 256 functions from its
