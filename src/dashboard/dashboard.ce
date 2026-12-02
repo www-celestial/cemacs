@@ -183,6 +183,22 @@ defn padFor(width, page)
   list.Max(0, list.Min(math.Div(math.Round(page.Centre - width / 2.0), 1), page.Columns - width))
 end
 
+defn joined(parts)
+  (** The parts of a line with each part of spaces alone put at the start of the next one, which shows them the same: half the texts to draw, the
+      spaces drawn with no colour of their own. *)
+  out = []
+  carry = ""
+  for p in parts
+    if str.Trim(p[2]) == ""
+      carry = "$carry$(p[2])"
+    else
+      out = list.Append([p[1], "$carry$(p[2])"], out)
+      carry = ""
+    end
+  end
+  if carry == "" out else list.Append([color.Plain, carry], out) end
+end
+
 defn Screen(page)
   (** The rows of the start screen for a page: {Files, the recent files shown; Took, the seconds of the start or missing; Version, of Cesia; Home, the folder
       of the person or missing; Columns and Rows, those of the pane; Centre, its middle in columns from the first one, which the gutter moves; Chords, the
@@ -207,8 +223,7 @@ defn Screen(page)
     if value.Len(l.Parts) == 0
       out = list.Append({Words: "", Item: l.Item}, out)
     else
-      spaces = str.Repeat(if l.Alone padFor(widthOf(l), page) else block end, " ")
-      parts = list.Prepend([color.Plain, spaces], l.Parts)
+      parts = joined(list.Prepend([color.Plain, str.Repeat(if l.Alone padFor(widthOf(l), page) else block end, " ")], l.Parts))
       out = list.Append({Words: str.Join("", [p[2] for p in parts]), Parts: parts, Item: l.Item}, out)
     end
   end
