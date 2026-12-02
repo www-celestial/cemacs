@@ -97,7 +97,9 @@ was measured beside `main` at c05b665 with the program below changed to make the
 run its `Start`, as `bin/cemacs` does, and with a `recent.txt` of twenty files and two projects. Three programs took turns, $n = 21$, on one lane of four
 processors of a machine busy with other work, its load average about 9: `main`, which shows `*scratch*`, 41.3 ms [39.9, 47.8];
 this version with `StartShows` set to `"scratch"`, 43.1 ms [41.5, 45.1]; this version with the start screen, 43.7 ms
-[42.9, 45.2]. The processor time of each process, which the other work moves less, 40.5, 41.8 and 42.6 ms. The load alone,
+[42.9, 45.2]. The processor time of each process, which the other work moves less, 40.5, 41.8 and 42.6 ms; the fastest run
+of each, which it touches least, 39.3, 40.5 and 41.8 ms. A second series, on a busier machine, gave 44.4, 48.8 and 48.2 ms,
+and 40.7, 41.3 and 41.5 for the fastest: on such a machine, a difference under 2 ms is within the noise. The load alone,
 the packages and `io.Print(1)`, 14.5 ms [13.8, 14.8] against 15.1 ms [14.8, 15.4]: the 700 lines of `src/dashboard` that
 Cesia reads at each start. So the screen itself costs about 0.6 ms more than `*scratch*`, whose colours it doesn't read, and
 having its code about 1.3 to 1.8 ms, of which 0.6 to read it. The first frame waits for no file and no binding: reading

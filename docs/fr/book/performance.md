@@ -110,7 +110,10 @@ changé pour faire la config de `src/cemacs.ce` de chaque version et lancer son 
 un `recent.txt` de vingt fichiers et deux projets. Trois programmes à tour de rôle, $n = 21$, sur une voie de quatre processeurs d'une machine occupée par d'autres
 travaux, sa charge moyenne autour de 9 : `main`, qui montre `*scratch*`, 41,3 ms [39,9 ; 47,8] ; cette version avec
 `StartShows` à `"scratch"`, 43,1 ms [41,5 ; 45,1] ; cette version avec l'écran de démarrage, 43,7 ms [42,9 ; 45,2]. Le temps
-de processeur de chaque processus, que les autres travaux déplacent moins, 40,5, 41,8 et 42,6 ms. Le seul chargement, les
+de processeur de chaque processus, que les autres travaux déplacent moins, 40,5, 41,8 et 42,6 ms ; le run le plus rapide de
+chacun, qu'ils touchent le moins, 39,3, 40,5 et 41,8 ms. Une seconde série, sur une machine plus chargée, a donné 44,4, 48,8
+et 48,2 ms, et 40,7, 41,3 et 41,5 pour les plus rapides : sur une telle machine, une différence de moins de 2 ms reste dans
+le bruit. Le seul chargement, les
 packages et `io.Print(1)`, 14,5 ms [13,8 ; 14,8] contre 15,1 ms [14,8 ; 15,4] : les 700 lignes de `src/dashboard` que Cesia
 lit à chaque démarrage. L'écran lui-même coûte donc environ 0,6 ms de plus que `*scratch*`, dont il ne lit pas les couleurs,
 et avoir son code environ 1,3 à 1,8 ms, dont 0,6 pour le lire. La première frame n'attend aucun fichier ni aucun binding :
