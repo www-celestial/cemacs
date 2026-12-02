@@ -1,0 +1,145 @@
+(** Checks of the start screen against real files, in a new folder under /tmp: recent.txt is read once, a large or broken one read as empty; the files
+    noted are written once the editor rests and when it ends, in a folder of the person's alone, through a new file renamed over the old, merged with what
+    another Cemacs wrote; the project of a file is the folder above it that holds .git; a file that is gone is hidden, and its digit says so; the lists of
+    the recent files and projects open what they show. It is a script, not a test file: it needs permissions. Run it from the root of cemacs with
+    cesia run --allow read,write,exec=mktemp,exec=rm,env=HOME,env=XDG_DATA_HOME tests/dashboard-check.ce, XDG_DATA_HOME a folder of the run: the Start of
+    the config reads the person's data there. It prints ok at the end and stops at the first failure. *)
+use core/commands
+use core/lists
+use core/press
+use core/text
+use core/view
+use src/dashboard
+use src/emacs
+use src/help
+use src/rope
+use src/scratch
+use src/ui
+use std/bug
+use std/dict
+use std/io
+use std/list
+use std/math
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+defn check(condition, words)
+  (** Stops the script with the words if the condition is false. *)
+  if not condition
+    bug.Panic("FAILED: $words")
+  end
+end
+
+look = ui.Look(ui.Dark, (w, f) -> value.Len(w) * 8, 19)
+folder = str.Trim(result.Unwrap(sys.Run("mktemp", ["-d"])).Out)
+data = "$folder/data/cemacs"
+store = "$data/recent.txt"
+config = () -> dashboard.Hooked(scratch.Hooked(emacs.Config(() -> help.WithHelp(dict.Merge(emacs.Keys(), dashboard.Keys())))))
+here(state) = state.Buffers[state.Current]
+
+(* A project with .git, and files in it and out of it. *)
+project = "$folder/shop"
+_ = result.Unwrap(sys.Mkdir("$project/.git"))
+_ = result.Unwrap(sys.Mkdir("$project/src"))
+a = "$project/main.ce"
+b = "$project/src/shop.ce"
+c = "$folder/notes.txt"
+for p in [a, b, c]
+  _ = result.Unwrap(sys.Write(p, "x\n"))
+end
+check(dashboard.ProjectOf(b) == project and dashboard.ProjectOf(a) == project, "the project of a file is the folder above it that holds .git")
+check(value.IsMissing(dashboard.ProjectOf(c)) or dashboard.ProjectOf(c) != project, "a file out of the project is not in it")
+
+defn begun(paths, d)
+  (** A state on these files, with what the start screen keeps, d, and its hooks. *)
+  s = view.Start(if value.Len(paths) == 0 [scratch.Buffer("$data/scratch.ce", "x = 1", 0.0)] else [text.Of("x\n", p) for p in paths] end, look, {Width: 8, Height: 19},
+    800, 600)
+  s.Config = config
+  dict.Put("Dashboard", d, s)
+end
+kept() = (d -> dict.Put("Path", store, d))(dashboard.Blank())
+
+(* Nothing is written while nothing was noted; noted files are written once the editor rests, with their projects. *)
+s = begun([], kept())
+check(not config().Moving(s), "a start with no file waits for nothing")
+s = config().End(s)
+check(not sys.Exists(store), "a start that opened nothing writes nothing")
+s = commands.Settled(begun([a, b, c], kept()))
+check(config().Moving(s), "a file noted waits to be written")
+s = config().Idle(s)
+check(not sys.Exists(store), "nothing is written before a second of rest")
+s.Still = 1.5
+s = config().Idle(s)
+check(sys.Exists(store), "the files noted are written after a second of rest")
+check(result.Unwrap(sys.Read(store)) == "file $a\nproject $project\n", "the file of the current buffer and its project: $(result.Unwrap(sys.Read(store)))")
+check(not config().Moving(s), "once written, nothing waits")
+mode = result.Unwrap(sys.Stat(data)).Mode
+check(math.Mod(mode, 512) == 448, "the folder of the data is the person's alone: $mode")
+check(value.Len([n for n in result.Unwrap(sys.List(data)) if n != "recent.txt"]) == 0, "nothing is left beside recent.txt")
+
+(* Each file made current is noted, the last first; the end writes them. *)
+s.Current = 2
+s = commands.Settled(s)
+s.Current = 3
+s = commands.Settled(s)
+s = config().End(s)
+check(value.Equal(dashboard.Parsed(result.Unwrap(sys.Read(store))), {Files: [c, b, a], Projects: [project]}), "the end writes the files noted: $(result.Unwrap(sys.Read(store)))")
+
+(* What another Cemacs wrote meanwhile stays, after the files of this one. *)
+_ = result.Unwrap(sys.Write(store, "file /other/one.ce\nfile $a\nproject /other\n"))
+t = commands.Settled(begun([b], kept()))
+t = config().End(t)
+check(value.Equal(dashboard.Parsed(result.Unwrap(sys.Read(store))), {Files: [b, "/other/one.ce", a], Projects: [project, "/other"]}), "merged with another Cemacs")
+
+(* A large or broken file reads as empty, and a start screen over it still shows. *)
+_ = result.Unwrap(sys.Write(store, str.Repeat(70000, "x")))
+check(value.Equal(dashboard.Read(store), {Files: [], Projects: []}), "a file over the limit reads as empty")
+_ = result.Unwrap(sys.Write(store, "file /a$(str.FromBytes([0]))b\n"))
+check(value.Equal(dashboard.Read(store), {Files: [], Projects: []}), "a file that isn't text reads as empty")
+check(value.Equal(dashboard.Read("$folder/none.txt"), {Files: [], Projects: []}), "a missing file reads as empty")
+check(value.Equal(dashboard.Read(data), {Files: [], Projects: []}), "a folder reads as empty")
+
+(* The start screen shows the files still there, read once; the digit of one opens it; the one gone is hidden. *)
+gone = "$folder/gone.ce"
+_ = result.Unwrap(sys.Write(store, "file $gone\nfile $b\nfile $a\nproject $project\nproject $folder/nowhere\n"))
+shown = commands.Settled(dashboard.StartScreen(begun([], kept())))
+words = rope.Text(here(shown).Rope)
+check(view.BufferName(here(shown)) == "*start*" and str.Contains("1   shop.ce", words) and str.Contains("2   main.ce", words) and not str.Contains("gone.ce", words),
+  "the start screen shows the files still there:\n$words")
+check(dashboard.Of(shown).Read, "the start screen read recent.txt")
+opened = press.Press(["2"], shown)
+check(here(opened).Path == a and value.Len(opened.Buffers) == 2, "its digit opens the file, the start screen closed")
+_ = result.Unwrap(sys.Remove(b))
+check(press.Press(["1"], shown).Message == "$b is no longer there." and view.BufferName(here(press.Press(["1"], shown))) == "*start*", "a file gone since is said")
+_ = result.Unwrap(sys.Write(b, "x\n"))
+
+(* The list of the recent files, and of the projects; C-g goes back to the start screen it came from. *)
+listed = press.Press(["r"], shown)
+check(view.BufferName(here(listed)) == "Recent files" and str.StartsWith("shop.ce", rope.Text(here(listed).Rope)) and not str.Contains("gone", rope.Text(here(listed).Rope)),
+  "r lists the recent files: $(rope.Text(here(listed).Rope))")
+check(here(press.Press(["C-n", "enter"], listed)).Path == a, "Enter opens the file of the row")
+check(view.BufferName(here(press.Press(["C-g"], listed))) == "*start*", "C-g goes back to the start screen")
+check(view.BufferName(here(press.Press(["m", "a", "i", "C-g", "C-g"], listed))) == "*start*" and rope.Text(here(press.Press(["m", "a", "i", "C-g"], listed)).Rope) ==
+  rope.Text(here(listed).Rope), "C-g takes the filter back first")
+projects = press.Press(["p"], shown)
+check(view.BufferName(here(projects)) == "Recent projects" and str.StartsWith("shop", rope.Text(here(projects).Rope)) and not str.Contains("nowhere", rope.Text(here(projects).Rope)),
+  "p lists the recent projects still there: $(rope.Text(here(projects).Rope))")
+fromFile = press.Press(["C-c", "f", "r"], begun([c], kept()))
+check(view.BufferName(here(fromFile)) == "Recent files" and here(press.Press(["C-g"], fromFile)).Path == c, "from a file, C-g goes back to the file")
+
+(* The setting: with no file, the start screen, *scratch* or an empty buffer; with a file, the file. *)
+defn startedWith(word, paths)
+  (** The state after the Start of the config with StartShows word, the person's data in the folder. *)
+  s = view.Start(if value.Len(paths) == 0 [text.Of("", missing)] else [text.Of("x\n", p) for p in paths] end, look, {Width: 8, Height: 19}, 800, 600)
+  s.Config = () -> dict.Put("StartShows", () -> word, config())
+  config().Start(s)
+end
+check(view.BufferName(here(startedWith("start", []))) == "*start*", "the start screen by default")
+check(view.BufferName(here(startedWith("scratch", []))) == "*scratch*" and value.Len(startedWith("scratch", []).Buffers) == 1, "*scratch*, as before the start screen")
+check(view.BufferName(here(startedWith("empty", []))) == "untitled" and value.Len(startedWith("empty", []).Buffers) == 2, "an empty buffer, *scratch* after it")
+check(here(startedWith("start", [a])).Path == a, "a start with a file shows the file")
+
+_ = sys.Run("rm", ["-rf", folder])
+io.Print("ok")
