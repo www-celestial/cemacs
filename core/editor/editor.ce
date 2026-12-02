@@ -77,14 +77,30 @@ defn Options(args, known)
   result.Ok({Options: options, Files: list.Skip(k - 1, args)})
 end
 
+defn Launched(args)
+  (** The instant the launcher of Cemacs started, in seconds since 1970, from a first word --started=SECONDS, as bin/cemacs gives Bash's EPOCHREALTIME, its
+      decimals after a dot or a comma as the locale writes them, and the words after it: {At, Rest}; At is missing, and Rest all the words, without that
+      word or with one whose number can't be read. The start screen of src/dashboard tells from it what the start took.
+
+        Launched(["--started=1796199801,25", "a.ce"]) --> {At: 1796199801.25, Rest: ["a.ce"]}
+        Launched(["a.ce"]) --> {At: missing, Rest: ["a.ce"]} *)
+  if value.Len(args) == 0 or not str.StartsWith("--started=", args[1])
+    return {At: missing, Rest: args}
+  end
+  n = str.Number(str.Replace(",", ".", str.Join("", list.Skip(10, str.Chars(args[1])))))
+  {At: if value.IsNumber(n) n * 1.0 else missing end, Rest: list.Skip(1, args)}
+end
+
 defn Start(config)
   (** Opens the window with config, the function that gives the keys and the settings, opens the files given after the home or one empty buffer, runs the
       Start of the config, and runs until the editor ends. The size of the window, its theme and its fonts are read once, here. bin/cemacs gives the home of
       Cemacs first, then the options and the files to open, see Options: the state keeps the options as Options, and an option that no app of the config
-      takes stops Cemacs before its window opens, with a line on the standard error and the exit code 2. cesia do dev runs from the home and gives nothing. *)
+      takes stops Cemacs before its window opens, with a line on the standard error and the exit code 2. Before the options, bin/cemacs gives the instant it
+      started, --started=SECONDS, which the state keeps as Launched: see Launched. cesia do dev runs from the home and gives . and that word. *)
   home = if value.Len(sys.Args) == 0 "." else sys.Args[1] end
   c = config()
-  line = Options(list.Skip(1, sys.Args), optionsOf(c))
+  launched = Launched(list.Skip(1, sys.Args))
+  line = Options(launched.Rest, optionsOf(c))
   if result.IsErr(line)
     io.PrintError(line.Error)
     sys.Exit(2)
@@ -99,6 +115,7 @@ defn Start(config)
   empty.Config = config
   empty.Home = home
   empty.Options = line.Value.Options
+  empty.Launched = launched.At
   state = commands.Settled(begun(c, commands.OpenAll(line.Value.Files, empty)))
   sdl.Run(state, commands.Update, view.View, window, moving = commands.Moving, wake = commands.Wake)
   sdl.Close(window)
