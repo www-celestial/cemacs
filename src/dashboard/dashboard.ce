@@ -76,11 +76,13 @@ Chords(bindings) = dict.Dict([{Key: e.Key, Value: chordOf(e, bindings)} for e in
 
 (* ---- The screen, as rows of a list: pure, so that the tests read it at any size *)
 
-(** A line of the screen, before it is placed: its colored parts, [role, words] with a role of core/color, what it stands for, and whether it is centred
-    alone, or with the block of the menu. *)
-lineOf(parts, item, alone) = {Parts: parts, Item: item, Alone: alone}
+(** A line of the screen, before it is placed: its colored parts, [role, words] with a role of core/color, each run of spaces at the start of the part
+    after it, which shows it the same, so that there are half as many texts to draw; its Text, those words joined, and its Width; what it stands for; and
+    whether it is centred alone, or with the block of the menu. *)
+lineOf(parts, item, alone) = (t -> {Parts: parts, Text: t, Width: value.Len(t), Item: item, Alone: alone})(str.Join("", [p[2] for p in parts]))
 
-widthOf(l) = list.Reduce((w, p) -> w + value.Len(p[2]), 0, l.Parts)   (** The characters of a line. *)
+(** An empty line. *)
+blank() = {Parts: [], Text: "", Width: 0, Item: missing, Alone: true}
 
 (** The longest of some texts, in characters. *)
 longest(words) = list.Reduce((w, x) -> list.Max(w, value.Len(x)), 0, words)
@@ -91,12 +93,10 @@ cut(n, words) = if value.Len(words) <= n words else if n < 1 "" else "$(str.Join
 (** A text cut to n characters from its start, as a path whose end matters: …end. *)
 cutStart(n, words) = if value.Len(words) <= n words else "…$(str.Join("", list.Skip(value.Len(words) - n + 1, str.Chars(words))))" end
 
-defn menuLines(page)
+defn menuLines(page, es, lw)
   (** The lines of the menu for the columns of the page: the key, the label, the hint and the chord where they fit; without the hint where it doesn't, and
       without the chord where even that doesn't. *)
-  es = Entries()
   chords = [dict.GetOr(e.Key, "", page.Chords) for e in es]
-  lw = longest([e.Label for e in es])
   hw = longest([e.Hint for e in es])
   cw = longest(chords)
   hinted = 1 + 3 + lw + 2 + hw + 3 + cw <= page.Columns
@@ -104,16 +104,15 @@ defn menuLines(page)
   out = []
   for k in 1..value.Len(es)
     e = es[k]
-    parts = [[color.Keyword, e.Key], [color.Plain, "   "]]
-    tail = []
+    shown = chorded and chords[k] != ""
+    parts = [[color.Keyword, e.Key], [color.Plain, "   $(if hinted or shown str.PadRight(lw, " ", e.Label) else e.Label end)"]]
     if hinted
-      tail = [[color.Plain, "  "], [color.Comment, if chords[k] == "" e.Hint else str.PadRight(hw, " ", e.Hint) end]]
+      parts = list.Append([color.Comment, "  $(if shown str.PadRight(hw, " ", e.Hint) else e.Hint end)"], parts)
     end
-    if chorded and chords[k] != ""
-      tail = list.Concat(if hinted tail else [] end, [[color.Plain, "   "], [color.Name, chords[k]]])
+    if shown
+      parts = list.Append([color.Name, "   $(chords[k])"], parts)
     end
-    label = if value.Len(tail) > 0 str.PadRight(lw, " ", e.Label) else e.Label end
-    out = list.Append(lineOf(list.Concat(list.Append([color.Plain, label], parts), tail), e.Key, false), out)
+    out = list.Append(lineOf(parts, e.Key, false), out)
   end
   out
 end
@@ -127,24 +126,22 @@ defn shortPath(path, home)
   end
 end
 
-defn recentLines(page, width)
+defn recentLines(page, width, lw)
   (** The lines of the recent files under the menu, as wide as its block: a heading, then each file with its digit, its name and its folder, cut to fit;
       or a line that says where they will show. *)
   heading = lineOf([[color.Comment, "Recent files"]], missing, false)
   if value.Len(page.Files) == 0
     return [heading, lineOf([[color.Comment, "The files you open will show here."]], missing, false)]
   end
-  lw = longest([e.Label for e in Entries()])
   room = width - (1 + 3 + lw + 2)
   out = [heading]
   for k in 1..value.Len(page.Files)
     p = page.Files[k]
     name = folders.BaseName(p)
-    parts = [[color.Keyword, "$k"], [color.Plain, "   "]]
-    if room >= 8
-      parts = list.Concat(parts, [[color.Plain, str.PadRight(lw, " ", cut(lw, name))], [color.Plain, "  "], [color.Comment, cutStart(room, shortPath(folders.Parent(p), page.Home))]])
+    parts = if room >= 8
+      [[color.Keyword, "$k"], [color.Plain, "   $(str.PadRight(lw, " ", cut(lw, name)))"], [color.Comment, "  $(cutStart(room, shortPath(folders.Parent(p), page.Home)))"]]
     else
-      parts = list.Append([color.Plain, cut(list.Max(1, width - 4), name)], parts)
+      [[color.Keyword, "$k"], [color.Plain, "   $(cut(list.Max(1, width - 4), name))"]]
     end
     out = list.Append(lineOf(parts, "$k", false), out)
   end
@@ -153,23 +150,20 @@ end
 
 defn footerLine(page)
   (** The line at the bottom: the time the start took, from the launcher to the first frame, when it was measured and fits, and the version of Cesia. *)
-  version = [color.Comment, "Cesia $(page.Version)"]
+  version = lineOf([[color.Comment, "Cesia $(page.Version)"]], missing, true)
   if value.IsMissing(page.Took) or page.Took <= 0.0 or page.Took > 600.0
-    return lineOf([version], missing, true)
+    return version
   end
-  ms = math.Div(math.Round(page.Took * 1000.0), 1)
-  timed = lineOf([[color.Comment, "Started in "], [color.Number, "$ms ms"], [color.Comment, "  ·  "], version], missing, true)
-  if widthOf(timed) <= page.Columns timed else lineOf([version], missing, true) end
+  timed = lineOf([[color.Comment, "Started in"], [color.Number, " $(math.Div(math.Round(page.Took * 1000.0), 1)) ms"], [color.Comment, "  ·  Cesia $(page.Version)"]],
+    missing, true)
+  if timed.Width <= page.Columns timed else version end
 end
 
 defn stacked(parts, gap)
   (** The groups of lines, one after the other, gap empty lines between two. *)
-  out = []
-  for k in 1..value.Len(parts)
-    if k > 1
-      out = list.Concat(out, [lineOf([], missing, true) for n in 1..gap])
-    end
-    out = list.Concat(out, parts[k])
+  out = parts[1]
+  for k in 2..value.Len(parts)
+    out = list.Concat(list.Concat(out, if gap == 1 [blank()] else [blank(), blank()] end), parts[k])
   end
   out
 end
@@ -183,48 +177,45 @@ defn padFor(width, page)
   list.Max(0, list.Min(math.Div(math.Round(page.Centre - width / 2.0), 1), page.Columns - width))
 end
 
-defn joined(parts)
-  (** The parts of a line with each part of spaces alone put at the start of the next one, which shows them the same: half the texts to draw, the
-      spaces drawn with no colour of their own. *)
-  out = []
-  carry = ""
-  for p in parts
-    if str.Trim(p[2]) == ""
-      carry = "$carry$(p[2])"
-    else
-      out = list.Append([p[1], "$carry$(p[2])"], out)
-      carry = ""
-    end
-  end
-  if carry == "" out else list.Append([color.Plain, carry], out) end
-end
-
 defn Screen(page)
   (** The rows of the start screen for a page: {Files, the recent files shown; Took, the seconds of the start or missing; Version, of Cesia; Home, the folder
       of the person or missing; Columns and Rows, those of the pane; Centre, its middle in columns from the first one, which the gutter moves; Chords, the
       key of each entry anywhere, by its Key}. Each row is {Words, Parts, Item}, Item the key of a line that runs something, else missing. What doesn't fit
       the rows goes, in this order: the space between the parts, the recent files, the banner for a line of title; and a pane narrower than the menu
-      shows it without its hints, then without its chords, and a line of title for the banner, then the name alone. The whole is centred in the pane. *)
-  menu = menuLines(page)
-  width = list.Reduce((w, l) -> list.Max(w, widthOf(l)), 0, menu)
-  recents = recentLines(page, width)
-  named = [[color.Field, "Cemacs"], [color.Comment, "  ·  $(Tagline())"]]
-  title = [lineOf(if widthOf(lineOf(named, missing, true)) <= page.Columns named else [named[1]] end, missing, true)]
-  banner = [lineOf([[color.Field, b]], missing, true) for b in Banner()]
-  top = if longest(Banner()) <= page.Columns list.Concat(banner, [lineOf([], missing, true), lineOf([[color.Comment, Tagline()]], missing, true)]) else title end
-  foot = [footerLine(page)]
-  tries = [stacked([top, menu, recents, foot], 2), stacked([top, menu, recents, foot], 1), stacked([top, menu, foot], 1), stacked([title, menu, foot], 1)]
-  fitting = [t for t in tries if value.Len(t) <= page.Rows]
-  lines = if value.Len(fitting) > 0 fitting[1] else menu end
+      shows it without its hints, then without its chords, and a line of title for the banner, then the name alone. The whole is centred in the pane.
+      The heights are counted first, so that only the lines shown are made. *)
+  es = Entries()
+  lw = longest([e.Label for e in es])
+  menu = menuLines(page, es, lw)
+  width = list.Reduce((w, l) -> list.Max(w, l.Width), 0, menu)
+  banner = longest(Banner()) <= page.Columns
+  high = if banner value.Len(Banner()) + 2 else 1 end
+  recent = 1 + list.Max(1, value.Len(page.Files))
+  n = value.Len(menu)
+  head = (b -> if b list.Concat([lineOf([[color.Field, l]], missing, true) for l in Banner()], [blank(), lineOf([[color.Comment, Tagline()]], missing, true)]) else
+    (named -> [if named.Width <= page.Columns named else lineOf([[color.Field, "Cemacs"]], missing, true) end])(lineOf([[color.Field, "Cemacs"], [color.Comment,
+    "  ·  $(Tagline())"]], missing, true)) end)
+  lines = if high + n + recent + 7 <= page.Rows
+    stacked([head(banner), menu, recentLines(page, width, lw), [footerLine(page)]], 2)
+  else if high + n + recent + 4 <= page.Rows
+    stacked([head(banner), menu, recentLines(page, width, lw), [footerLine(page)]], 1)
+  else if high + n + 3 <= page.Rows
+    stacked([head(banner), menu, [footerLine(page)]], 1)
+  else if 1 + n + 3 <= page.Rows
+    stacked([head(false), menu, [footerLine(page)]], 1)
+  else
+    menu
+  end
   block = padFor(width, page)
-  above = [lineOf([], missing, true) for n in 1..list.Max(0, math.Div(page.Rows - value.Len(lines), 2))]
-  out = []
-  for l in list.Concat(above, lines)
-    if value.Len(l.Parts) == 0
-      out = list.Append({Words: "", Item: l.Item}, out)
+  out = [{Words: "", Item: missing} for k in 1..list.Max(0, math.Div(page.Rows - value.Len(lines), 2))]
+  for l in lines
+    if l.Width == 0
+      out = list.Append({Words: "", Item: missing}, out)
     else
-      parts = joined(list.Prepend([color.Plain, str.Repeat(if l.Alone padFor(widthOf(l), page) else block end, " ")], l.Parts))
-      out = list.Append({Words: str.Join("", [p[2] for p in parts]), Parts: parts, Item: l.Item}, out)
+      spaces = str.Repeat(if l.Alone padFor(l.Width, page) else block end, " ")
+      parts = l.Parts
+      parts[1] = [parts[1][1], "$spaces$(parts[1][2])"]
+      out = list.Append({Words: "$spaces$(l.Text)", Parts: parts, Item: l.Item}, out)
     end
   end
   out
@@ -287,15 +278,71 @@ defn pageOf(paths, chords, state)
   {Files: paths, Took: d.Took, Version: cesia.Version(), Home: d.Home, Columns: lay.Columns, Rows: lay.Rows, Centre: centre, Chords: chords}
 end
 
-defn StartScreen(state)
-  (** Shows the start screen, the cursor on its first line: the recent files of recent.txt, read once, those still there; and the key of each entry, as
-      bound now. *)
+(** Shows the start screen, the cursor on its first line, the keys of its lines as bound now: see shown. *)
+StartScreen(state) = shown(true, state)
+
+(** The key of each entry as Entries() gives it, before the bindings say whether it is still bound so: what the first frame shows. *)
+defaults() = dict.Dict([{Key: e.Key, Value: if value.IsMissing(e.Chord) "" else e.Chord end} for e in Entries()])
+
+defn shown(checked, state)
+  (** The state with the start screen: the recent files of recent.txt, read once, those still there, and the key of each entry anywhere, as bound now when
+      checked, else as Entries() gives it, until the first tick after the first frame looks, so that the start pays nothing for the bindings. Its rows
+      are made once, for the page they fit, and again only when the pane or the time of the start changes: see fitted. *)
   s = loaded(state)
   paths = Existing(Shown(), Of(s).Files)
-  chords = Chords(commands.Bindings(s))
-  opened = commands.ShowList(Name(), st -> Screen(pageOf(paths, chords, st)), () -> dict.Dict(), s, free = () -> moves(), label = "Go to: ",
-    typed = (words, st) -> went(words, paths, st), bare = true)
+  page = dict.Put("Checked", checked, pageOf(paths, if checked Chords(commands.Bindings(s)) else defaults() end, s))
+  opened = commands.ShowList(Name(), Screen(page), () -> dict.Dict(), s, free = () -> moves(), label = "Go to: ", typed = (words, st) -> went(words, paths, st),
+    bare = true)
+  b = opened.Buffers[opened.Current]
+  opened.Buffers[opened.Current].List = dict.Put("Page", page, lists.Of(b))
   placed(1, 1, opened)
+end
+
+defn pageHere(state)
+  (** The page that the rows of the start screen in the current buffer were made for, or missing when the current buffer is no start screen. *)
+  b = state.Buffers[state.Current]
+  if isStart(b) dict.GetOr("Page", missing, lists.Of(b)) else missing end
+end
+
+defn withPage(page, state)
+  (** The state with the start screen in the current buffer made again for a page: its rows, which the list filters and shows again at once. *)
+  b = state.Buffers[state.Current]
+  l = lists.Of(b)
+  l.Rows = Screen(page)
+  l.Page = page
+  l.Shown = missing
+  s = state
+  s.Buffers[state.Current].List = l
+  s
+end
+
+defn fitted(state)
+  (** The state with the start screen in the current buffer made again when the size of its pane or the time of the start changed since its rows were
+      made: a few comparisons at each other event. *)
+  page = pageHere(state)
+  if value.IsMissing(page)
+    return state
+  end
+  now = dict.Merge(page, pageOf(page.Files, page.Chords, state))
+  if now.Columns == page.Columns and now.Rows == page.Rows and now.Centre == page.Centre and value.Equal(now.Took, page.Took) state else withPage(now, state) end
+end
+
+defn checked(state)
+  (** The state with the keys of the start screen in the current buffer looked for in the bindings, once, if the first frame showed those of Entries(); its
+      rows made again only if one differs. *)
+  page = pageHere(state)
+  if value.IsMissing(page) or dict.GetOr("Checked", true, page)
+    return state
+  end
+  chords = Chords(commands.Bindings(state))
+  now = dict.Put("Checked", true, dict.Put("Chords", chords, page))
+  if value.Equal(chords, page.Chords)
+    s = state
+    s.Buffers[state.Current].List.Page = now
+    s
+  else
+    withPage(now, state)
+  end
 end
 
 (** The keys of the start screen, over those of the editor: Enter runs the line of the cursor, the arrows, C-n, C-p, Tab and S-tab go to the next line
@@ -449,7 +496,7 @@ defn Started(state)
     s
   else
     d.Timing = true
-    StartScreen(with(d, s))
+    shown(false, with(d, s))
   end
 end
 
@@ -475,8 +522,9 @@ end
 (** Do noted files wait to be written? *)
 due(d) = value.Len(d.Fresh) > 0 and value.IsSome(d.Path)
 
-(** Does the start screen wait for a tick: to tell the time of the start, after the first frame, or to write the recent files? *)
-Moving(state) = (d -> (d.Timing and value.IsMissing(d.Took) and value.IsSome(launchedOf(state))) or due(d))(Of(state))
+(** Does the start screen wait for a tick: to tell the time of the start, after the first frame, to look at its keys, or to write the recent files? *)
+Moving(state) = (d -> (d.Timing and value.IsMissing(d.Took) and value.IsSome(launchedOf(state))) or due(d) or not dict.GetOr("Checked", true,
+  dict.GetOr("Page", {}, dict.GetOr("List", {}, state.Buffers[state.Current]))))(Of(state))
 
 defn kept(state)
   (** The state with the recent files written, merged with what another Cemacs wrote meanwhile, the projects of the new ones found; a failure is said, and
@@ -494,7 +542,8 @@ defn kept(state)
 end
 
 defn Idle(state)
-  (** The state at a tick: at the first one after the first frame, the time the start took; once no key came for a second, the recent files written. *)
+  (** The state at a tick: at the first one after the first frame, the time the start took, and the keys of the start screen looked for in the bindings;
+      once no key came for a second, the recent files written. *)
   d = Of(state)
   s = state
   at = launchedOf(state)
@@ -502,6 +551,7 @@ defn Idle(state)
     d.Took = sys.Now() - at
     s = with(d, state)
   end
+  s = checked(s)
   if due(d) and commands.Still(s) >= scratch.KeepDelay() kept(s) else s end
 end
 
@@ -536,7 +586,7 @@ defn Hooked(config)
   c.Start = s -> Started(start(s))
   c.Idle = s -> Idle(idle(s))
   c.Moving = s -> moving(s) or Moving(s)
-  c.Settle = s -> Noticed(settle(s))
+  c.Settle = s -> fitted(Noticed(settle(s)))
   c.End = s -> ending(End(s))
   c.MouseKeys = () -> withClick(mouse())
   c

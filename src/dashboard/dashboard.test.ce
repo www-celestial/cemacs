@@ -18,8 +18,11 @@ use std/value
 
 look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
 cell = {Width: 8, Height: 19}
+(** A config of keys with the hooks of the start screen, and a Saved that does nothing, as src/check gives one: the core calls the hooks of a config that
+    has the three. *)
+hooked(keys) = (c -> dict.Put("Saved", st -> st, c))(Hooked(emacs.Config(() -> keys)))
 (** The keys of Emacs, of the start screen and of help, as src/cemacs.ce merges them, with the hooks of the start screen. *)
-config() = Hooked(emacs.Config(() -> help.WithHelp(dict.Merge(emacs.Keys(), Keys()))))
+config() = hooked(help.WithHelp(dict.Merge(emacs.Keys(), Keys())))
 
 defn started()
   (** The start screen over *scratch*, in a window of 800 by 600, 91 columns and 28 rows, with no recent file and the time of the start told. *)
@@ -155,6 +158,23 @@ isNoticedOnce() = value.Equal(Of(commands.Settled(noted(["/p/a.ce"]))).Fresh, ["
 isNoticedNormal() = value.Equal(Of(noted(["/p/x/../a.ce"])).Files, ["/p/a.ce"])
 (** Nothing is due where there is no file to keep it in: a person with no folder of data, or a state made without the hooks. *)
 isNotDueNowhere() = not Moving(noted(["/p/a.ce"])) and Moving(dict.Put("Dashboard", dict.Put("Path", "/d/recent.txt", Of(noted(["/p/a.ce"]))), noted(["/p/a.ce"])))
+(** At the start, the first frame shows the keys of Entries(), and the first tick looks for them in the bindings: a key moved since shows there. *)
+defn startedWith(checked, keys)
+  (** The start screen over *scratch* on these keys, its keys looked for in them or not. *)
+  s = view.Start([scratch.Buffer("/d/cemacs/scratch.ce", "x = 1", 0.0)], look, cell, 800, 600)
+  s.Config = () -> hooked(keys)
+  commands.Settled(shown(checked, dict.Put("Dashboard", Blank(), s)))
+end
+startedUnchecked(keys) = startedWith(false, keys)
+moved() = dict.Put("C-x C-f", commands.Save, help.WithHelp(dict.Merge(emacs.Keys(), Keys())))
+ticked(state) = commands.Update({Kind: "tick", Seconds: 0.01}, state)
+isCheckedAtTick() = str.Contains("C-x C-f", wordsOf(startedUnchecked(moved()))) and Moving(startedUnchecked(moved())) and
+  str.Contains("C-c f f", wordsOf(ticked(startedUnchecked(moved())))) and not str.Contains("C-x C-f", wordsOf(ticked(startedUnchecked(moved())))) and
+  not Moving(ticked(startedUnchecked(moved())))
+isCheckedSame() = wordsOf(ticked(startedUnchecked(moved()))) == wordsOf(startedWith(true, moved())) and wordsOf(ticked(startedWith(true, moved()))) ==
+  wordsOf(startedWith(true, moved()))
+(** The rows are made once for the page: an event that changes neither the pane nor the time keeps them. *)
+isRowsKept() = value.Equal(lists.Of(here(started())).Rows, lists.Of(here(ticked(played(["down", "up"])))).Rows)
 isTimingMoves() = Moving(dict.Put("Launched", 1.0, dict.Put("Dashboard", dict.Put("Timing", true, Blank()), started()))) and not Moving(started())
 
 (* ---- The setting *)
