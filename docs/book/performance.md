@@ -92,6 +92,20 @@ passes in each run, $n = 21$: `C-f` 815.2 µs [801.1, 831.1] against 810.9 µs [
 [809.2, 828.0] against 818.0 µs [811.1, 827.1]. The 1 µs or so that a key spends in `Changed` is below what the runs can
 tell apart.
 
+The start screen, which a start with no file shows in place of `*scratch*` (see [First steps](first-steps.md#the-start-screen)),
+was measured beside `main` at c05b665 with the program below changed to make the config of `src/cemacs.ce` of each version and
+run its `Start`, as `bin/cemacs` does, and with a `recent.txt` of twenty files and two projects. Three programs took turns, $n = 21$, on one lane of four
+processors of a machine busy with other work, its load average about 9: `main`, which shows `*scratch*`, 41.3 ms [39.9, 47.8];
+this version with `StartShows` set to `"scratch"`, 43.1 ms [41.5, 45.1]; this version with the start screen, 43.7 ms
+[42.9, 45.2]. The processor time of each process, which the other work moves less, 40.5, 41.8 and 42.6 ms. The load alone,
+the packages and `io.Print(1)`, 14.5 ms [13.8, 14.8] against 15.1 ms [14.8, 15.4]: the 700 lines of `src/dashboard` that
+Cesia reads at each start. So the screen itself costs about 0.6 ms more than `*scratch*`, whose colours it doesn't read, and
+having its code about 1.3 to 1.8 ms, of which 0.6 to read it. The first frame waits for no file and no binding: reading
+`recent.txt`, looking whether the five files shown are still there, and looking for the keys of its lines in the bindings
+come at the first tick after it, with the time of the start. A first version that did all of this before the first frame
+took 3.1 ms more than `main`, 36.5 ms [36.0, 37.5] against 33.4 ms [33.0, 34.0], $n = 7$, on a quieter machine: the
+bindings alone, which [commands.Bindings] makes with the `?` after every prefix key, took about 1 ms before the first key.
+
 Where the 51 ms went, with the dummy driver, before this version, each part timed from the one before by the program below with a mark after each part, $n = 20$,
 medians:
 

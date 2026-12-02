@@ -104,6 +104,22 @@ buffer de 1 000 lignes, sans dessin, la médiane de 3 000 passes dans chaque run
 [811,1 ; 827,1]. Le 1 µs environ qu'une touche passe dans `Changed` est en dessous de ce que les runs peuvent
 distinguer.
 
+L'écran de démarrage, qu'un démarrage sans fichier montre à la place de `*scratch*` (voir
+[Premiers pas](first-steps.md#lécran-de-démarrage)), a été mesuré à côté de `main` à c05b665 avec le programme ci-dessous
+changé pour faire la config de `src/cemacs.ce` de chaque version et lancer son `Start`, comme le fait `bin/cemacs`, et avec
+un `recent.txt` de vingt fichiers et deux projets. Trois programmes à tour de rôle, $n = 21$, sur une voie de quatre processeurs d'une machine occupée par d'autres
+travaux, sa charge moyenne autour de 9 : `main`, qui montre `*scratch*`, 41,3 ms [39,9 ; 47,8] ; cette version avec
+`StartShows` à `"scratch"`, 43,1 ms [41,5 ; 45,1] ; cette version avec l'écran de démarrage, 43,7 ms [42,9 ; 45,2]. Le temps
+de processeur de chaque processus, que les autres travaux déplacent moins, 40,5, 41,8 et 42,6 ms. Le seul chargement, les
+packages et `io.Print(1)`, 14,5 ms [13,8 ; 14,8] contre 15,1 ms [14,8 ; 15,4] : les 700 lignes de `src/dashboard` que Cesia
+lit à chaque démarrage. L'écran lui-même coûte donc environ 0,6 ms de plus que `*scratch*`, dont il ne lit pas les couleurs,
+et avoir son code environ 1,3 à 1,8 ms, dont 0,6 pour le lire. La première frame n'attend aucun fichier ni aucun binding :
+lire `recent.txt`, regarder si les cinq fichiers montrés sont toujours là, et chercher les touches de ses lignes dans les
+bindings viennent au premier tick après elle, avec le temps du démarrage. Une première version qui faisait tout cela avant
+la première frame prenait 3,1 ms de plus que `main`, 36,5 ms [36,0 ; 37,5] contre 33,4 ms [33,0 ; 34,0], $n = 7$, sur une
+machine plus calme : les seuls bindings, que [commands.Bindings] fait avec le `?` après chaque prefix key, prenaient
+environ 1 ms avant la première touche.
+
 Où sont passées les 51 ms, avec le dummy driver, avant cette version, chaque partie chronométrée depuis la précédente par le
 programme ci-dessous, avec une marque après chaque partie, $n = 20$, médianes :
 
