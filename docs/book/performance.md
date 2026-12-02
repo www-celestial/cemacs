@@ -644,6 +644,35 @@ Neovim wins on a start of one letter, 2.5 ms against 4.5, and is as fast on thre
 only, wins everywhere. In the file of 100 MB, Emacs and Neovim read the whole buffer, and so find more words, 686 for `co`
 where Cemacs offers its first 100 from 128 KB, but they take 0.4 to 23 s; Cemacs's Tab stays under 1.5 ms.
 
+#### The names of the packages
+
+With the index of the names of the packages, Tab also ranks the names the file has, and those of the packages of the
+project and of std/, each with its package and the first line of its documentation: [Names of the
+packages](editing.md#names-of-the-packages). Measured in one process by `bench/tab.ce`, Tab 30 times from the same state,
+the names of Cesia read before, on two files of Cemacs, `src/project/project.ce` (53 lines, 9 uses) and
+`core/commands/commands.ce` (1,885 lines, 18 uses), a new line opened in a function; the version before on the Cesia before
+imports by name, this one with the index of the invoices app of Centauri, 1,519 names: its own 52, 666 of Centauri, Ceres
+and Cepheus in `deps/`, and 801 of std/. Medians of the runs' medians, 4 runs of each, in turn, on two cores of their own;
+the words offered beside, before / now:
+
+| File, start | Before | Now | Words |
+|---|---|---|---|
+| `project.ce`, `s` | 0.36 ms [0.34, 0.37] | 0.56 ms [0.52, 2.14] | 96 / 100 |
+| `project.ce`, `co` | 0.29 ms [0.27, 0.54] | 0.38 ms [0.34, 0.49] | 31 / 54 |
+| `project.ce`, `val` | 0.22 ms [0.22, 0.23] | 0.22 ms [0.21, 0.30] | 4 / 5 |
+| `project.ce`, `Ta` | 0.18 ms [0.17, 0.72] | 0.27 ms [0.25, 0.37] | 11 / 23 |
+| `commands.ce`, `s` | 2.56 ms [2.42, 2.91] | 3.23 ms [3.00, 3.83] | 100 / 100 |
+| `commands.ce`, `co` | 0.68 ms [0.66, 1.07] | 0.95 ms [0.90, 1.07] | 70 / 99 |
+| `commands.ce`, `val` | 0.43 ms [0.41, 0.81] | 0.59 ms [0.55, 0.63] | 4 / 6 |
+| `commands.ce`, `Ta` | 0.42 ms [0.27, 1.14] | 0.59 ms [0.54, 2.06] | 15 / 29 |
+
+Tab costs 0.1 to 0.7 ms more, and offers up to twice as many words. Most of it is reading the use lines of the file, at
+each Tab, about 0.26 ms for the 18 of `commands.ce` in one `cesia.Definitions`; the index itself is read by halves, a
+sorted list of the names, and its reading stops once 100 words are found. Tab still costs less than the 0.7 to 1.4 ms of the
+table above for two and three letters, and than its 3.7 to 4.5 ms for one. The index is made away from the keys, by
+`tools/index.ce` in a process of its own: 0.36 s the first time for a small project with std/, 0.33 s for the invoices
+app, then 23 to 53 ms from the folder of caches; a file saved is read again in about 1 ms.
+
 ## Search
 
 One search of a word found only on the last line of the file, from its start: the others in one process each, the file

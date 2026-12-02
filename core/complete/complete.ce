@@ -9,7 +9,9 @@ use std/cesia
 use std/dict
 use std/list
 use std/math
+use std/regex
 use std/result
+use std/sys
 use std/text as str
 use std/value
 
@@ -148,29 +150,71 @@ defn namesBefore(words)
 end
 
 defn TopOf(b)
-  (** The top of a buffer, where its use lines are: {Uses, Code}, Uses each {Line, Name, Path} as the parser reads them, the name the code gives the
-      package and its path; Code the first line that is none of them, nor blank, nor a comment, which a use without others goes above. At most
-      TopLines() lines are read.
+  (** The top of a buffer, where its use lines are: {Uses, Code}, Uses each {Line, Last, Name, Path, Imports} as the parser reads them: the lines where
+      it starts and ends, a use whose braces go on over lines, the name the code gives the package, its path, and the names its braces import, each
+      {Name, Orig}, B as C being {Name: "C", Orig: "B"}; Code the first line that is none of them, nor blank, nor a comment, which a use without others
+      goes above. At most TopLines() lines are read, and the uses are read at once: Tab asks this at each completion.
 
-        TopOf(text.Of("(* a *)\nuse std/io\n\nx = 1", "a.ce")).Code --> 4 *)
-  uses = []
+        TopOf(text.Of("(* a *)\nuse std/io\n\nx = 1", "a.ce")).Code --> 4
+        TopOf(text.Of("use std/text {Upper,\n  Lower as L}", "a.ce")).Uses[1].Imports[2] --> {Name: "L", Orig: "Lower"} *)
+  found = []
   st = color.FirstState
   last = list.Min(rope.LineCount(b.Rope), TopLines())
-  for k in 1..last
+  code = last + 1
+  k = 1
+  while k <= last and code > last
     words = rope.Line(k, b.Rope)
     t = str.Trim(words)
     inCode = color.IsCode(st)
     if inCode and str.StartsWith("use ", t)
-      read = cesia.Definitions(t)
-      if result.IsOk(read)
-        uses = list.Concat(uses, [{Line: k, Name: d.Name, Path: d.Signature} for d in read.Value if d.Kind == "use"])
+      first = k
+      while str.Contains("{", t) and not str.Contains("}", t) and k < last
+        st = color.StateAfter(words, st)
+        k += 1
+        words = rope.Line(k, b.Rope)
+        t = "$t $(str.Trim(words))"
       end
+      found = list.Append({Line: first, Last: k, Text: t}, found)
     else if inCode and t != "" and not str.StartsWith("(*", t)
-      return {Uses: uses, Code: k}
+      code = k
     end
     st = color.StateAfter(words, st)
+    k += 1
   end
-  {Uses: uses, Code: last + 1}
+  {Uses: usesOf(found), Code: code, Text: rope.Slice(0, rope.LineEnd(list.Min(code, rope.LineCount(b.Rope)), b.Rope), b.Rope)}
+end
+
+defn TopKept(top, b)
+  (** The top of a buffer, top as TopOf gave it before when the lines it read up to its first line of code are the same, else read again: Tab keeps it
+      from one completion to the next, which reads one slice of the rope where TopOf reads the uses.
+
+        TopKept(TopOf(text.Of("use std/io\nx = 1", "a.ce")), text.Of("use std/io\nx = 1\ny = 2", "a.ce")).Code --> 2 *)
+  if value.IsMissing(top) or top.Code > rope.LineCount(b.Rope) or rope.Slice(0, rope.LineEnd(top.Code, b.Rope), b.Rope) != top.Text
+    return TopOf(b)
+  end
+  top
+end
+
+defn usesOf(found)
+  (** The uses of the lines found at the top, each {Line, Last, Text}, read by one cesia.Definitions, or one by one when they don't read together, as
+      while one is being typed: a use that doesn't read gives nothing. *)
+  if value.Len(found) == 0
+    return []
+  end
+  read = cesia.Definitions(str.Join("\n", [f.Text for f in found]))
+  if result.IsErr(read)
+    return if value.Len(found) == 1 [] else list.Flatten([usesOf([f]) for f in found]) end
+  end
+  out = []
+  for d in read.Value
+    if d.Kind == "use"
+      f = found[d.Line]
+      out = list.Append({Line: f.Line, Last: f.Last, Name: d.Name, Path: d.Signature, Imports: []}, out)
+    else if d.Kind == "import" and value.Len(out) > 0
+      out[value.Len(out)].Imports = list.Append({Name: d.Name, Orig: list.Last(str.Split(".", d.Signature))}, out[value.Len(out)].Imports)
+    end
+  end
+  out
 end
 
 defn UseFor(b)
@@ -218,10 +262,282 @@ defn WithUse(b)
   text.JoinSteps(text.Place(c.Line + added, c.Column, done))
 end
 
+Keywords() = [w for w in cesia.Keywords() if nameByte(str.Byte(1, w))]   (** The keywords of Cesia that are words, as defn and match. *)
+
 defn Names()
   (** The names of Cesia for completion: its keywords, then the public names of the modules of its standard library without their module, as
       Concat for list.Concat, in order, each once. Reading them takes about 10 ms, so the editor reads them at its first completion and keeps them. *)
-  keywords = [w for w in cesia.Keywords() if nameByte(str.Byte(1, w))]
+  keywords = Keywords()
   names = list.Flatten([[list.Last(str.Split(".", n)) for n in cesia.DocNames(m)] for m in cesia.DocNames() if str.StartsWith("std/", m)])
   list.Unique(list.Concat(keywords, list.Sort(names)))
+end
+
+(* ---- Names by package: the index of the public names of std/ and of the project, the order Tab offers them in, and the import a name accepted
+   brings: Tab after Ta in a file that uses src/web offers Table with its package and the first line of its documentation, and accepting it adds it to
+   the braces of use src/web {...}. *)
+
+defn IndexOf(entries)
+  (** An index of names for completion, from entries each {Name, Path, Doc}: Path the package that gives the name, as "std/list" or "src/web", and Doc
+      the first line of its documentation. Sorted by the name in small letters, so that the start of a word finds its names by halves.
+
+        IndexOf([{Name: "Table", Path: "src/web", Doc: ""}]).Keys --> ["table"] *)
+  keys = [str.Lower(e.Name) for e in entries]
+  order = list.Order(keys)
+  {Keys: [keys[k] for k in order], Entries: [entries[k] for k in order]}
+end
+
+defn found(prefix, fold, index)
+  (** The entries of an index whose name starts with prefix: the first key that can, found by halves, then each key after it that starts so; with
+      fold, the case of the letters A to Z set aside, else the name as written. *)
+  key = str.Lower(prefix)
+  k = firstOf(key, index)
+  out = []
+  while k <= value.Len(index.Keys) and str.StartsWith(key, index.Keys[k])
+    e = index.Entries[k]
+    if fold or str.StartsWith(prefix, e.Name)
+      out = list.Append(e, out)
+    end
+    k += 1
+  end
+  out
+end
+
+(** The name of a package in the code, the last part of its path: web for src/web. *)
+aliasOf(path) = list.Last(str.Split("/", path))
+
+(** A name that two packages give, for the second one: the name of its package with a capital, then the name, as ReportTable for report.Table. *)
+renamed(path, name) = "$(str.Upper(str.Slice(1, 1, aliasOf(path))))$(str.Slice(2, value.Len(aliasOf(path)), aliasOf(path)))$name"
+
+(** Does the word before the cursor follow a dot, as Pri in io.Pri? *)
+dotted(prefix, b) = (line -> b.Cursor.Column > value.Len(prefix) and str.Slice(b.Cursor.Column - value.Len(prefix), b.Cursor.Column - value.Len(prefix), line) == ".")(rope.Line(b.Cursor.Line, b.Rope))
+
+defn Defined(file, words)
+  (** The public names that the text of a file of a package defines, for the index, each {Name, Path, Doc, File}: Path the folder of file, its
+      package, and File file, as paths from the root of the project; Doc the first line of its documentation. A text that doesn't read gives none.
+
+        Defined("src/web/table.ce", "Table(rows) = rows   (** A table. *)\nhidden = 1")[1].Path --> "src/web" *)
+  read = cesia.Definitions(words)
+  if result.IsErr(read)
+    return []
+  end
+  path = str.Join("/", list.DropLast(1, str.Split("/", file)))
+  first(t) = (lines -> if value.Len(lines) > 0 str.Trim(lines[1]) else "" end)(str.Lines(t))
+  public(n) = str.Upper(str.Slice(1, 1, n)) == str.Slice(1, 1, n) and str.Lower(str.Slice(1, 1, n)) != str.Slice(1, 1, n)
+  [{Name: d.Name, Path: path, Doc: first(d.Text), File: file} for d in read.Value if d.Kind in ["function", "struct", "value", "interface"] and public(d.Name)]
+end
+
+defn docOf(path, name, index)
+  (** The first line of the documentation of a name of a package, from the index, or "". *)
+  for e in found(name, false, index)
+    if e.Path == path and e.Name == name
+      return e.Doc
+    end
+  end
+  ""
+end
+
+defn ownOf(b, index)
+  (** The package of the file of a buffer, its folder from the root of the index, as "src/web", or "" for a file outside it: its names the file has
+      without an import. *)
+  root = dict.GetOr("Root", missing, index)
+  if value.IsMissing(root) or value.IsMissing(b.Path)
+    return ""
+  end
+  path = if str.StartsWith("/", b.Path) b.Path else "$(sys.Env("PWD"))/$(b.Path)" end
+  folder = str.Join("/", list.DropLast(1, str.Split("/", path)))
+  if str.StartsWith("$root/", folder) str.Slice(value.Len(root) + 2, value.Len(folder), folder) else "" end
+end
+
+defn firstOf(key, index)
+  (** The place of the first key of an index that is not before key, found by halves. *)
+  low = 1
+  high = value.Len(index.Keys) + 1
+  while low < high
+    middle = math.Div(low + high, 2)
+    if index.Keys[middle] < key
+      low = middle + 1
+    else
+      high = middle
+    end
+  end
+  low
+end
+
+defn Offered(prefix, fold, b, others, names, index, top = missing)
+  (** The words that complete prefix in buffer b and where each comes from, {Words, From}, each word once from each place, at most Most() of them, in
+      this order: the names the file has, those its braces import and those of its own package; the words of the buffer, the nearest to its cursor
+      first, then those of the other buffers; the names of the packages it uses that its braces don't list; those of the other packages of the
+      project and of std/; then names, the keywords. From[k] is missing for a word of the buffers or a keyword, else {Name, Orig, Path, Doc, Imported}:
+      Name the word written, Orig its name in its package, Imported when the file has it already. A name the file has already from another package
+      comes with another name, as ReportTable for report.Table, which accepting imports with as. With no index yet, or after a dot, as io.Pri, the
+      words are those of Words, from no package. The places of the index that prefix starts are read in turn, and no more once Most() words are
+      found. top is the top of the buffer that an earlier completion read, which TopKept takes again when it still holds; the result gives the one
+      used, as Top. *)
+  if value.IsMissing(index) or dotted(prefix, b)
+    words = Words(prefix, fold, b, others, names)
+    return {Words: words, From: [missing for w in words], Top: top}
+  end
+  top = TopKept(top, b)
+  own = ownOf(b, index)
+  key = str.Lower(prefix)
+  low = firstOf(key, index)
+  inside(k) = k <= value.Len(index.Keys) and str.StartsWith(key, index.Keys[k])
+  had = dict.Dict()
+  used = dict.Dict()
+  listed = dict.Dict()
+  candidates = []
+  for u in top.Uses
+    used[u.Path] = true
+    for i in u.Imports
+      had[i.Name] = u.Path
+      listed["$(u.Path) $(i.Orig)"] = true
+      if starts(prefix, i.Name, fold) and i.Name != prefix
+        candidates = list.Append([i.Name, {Name: i.Name, Orig: i.Orig, Path: u.Path, Doc: docOf(u.Path, i.Orig, index), Imported: true}], candidates)
+      end
+    end
+  end
+  k = low
+  while own != "" and inside(k)
+    e = index.Entries[k]
+    if e.Path == own and (fold or str.StartsWith(prefix, e.Name))
+      had[e.Name] = own
+      if e.Name != prefix
+        candidates = list.Append([e.Name, {Name: e.Name, Orig: e.Name, Path: own, Doc: e.Doc, Imported: true}], candidates)
+      end
+    end
+    k += 1
+  end
+  seen = dict.Dict()
+  taken = dict.Dict()
+  words = []
+  from = []
+  for c in candidates
+    if value.Len(words) < Most() and not dict.Has("$(c[2].Path) $(c[1])", taken)
+      seen[c[1]] = true
+      taken["$(c[2].Path) $(c[1])"] = true
+      words = list.Append(c[1], words)
+      from = list.Append(c[2], from)
+    end
+  end
+  (* The words of the buffers, read one buffer at a time, none once Most() are found. *)
+  for o in list.Concat([b], others)
+    nearby = if value.Len(words) < Most() near(prefix, fold, o) else [] end
+    j = 1
+    while j <= value.Len(nearby) and value.Len(words) < Most()
+      if not dict.Has(nearby[j], seen)
+        seen[nearby[j]] = true
+        words = list.Append(nearby[j], words)
+        from = list.Append(missing, from)
+      end
+      j += 1
+    end
+  end
+  (* The names of the packages the file uses first, then those of the others: two passes over the places prefix starts, which end at Most(). *)
+  for pass in [true, false]
+    k = low
+    while value.Len(words) < Most() and inside(k)
+      e = index.Entries[k]
+      if dict.Has(e.Path, used) == pass and e.Path != own and not dict.Has("$(e.Path) $(e.Name)", listed) and (fold or str.StartsWith(prefix, e.Name))
+        name = if dict.Has(e.Name, had) renamed(e.Path, e.Name) else e.Name end
+        if not dict.Has("$(e.Path) $name", taken)
+          seen[name] = true
+          taken["$(e.Path) $name"] = true
+          words = list.Append(name, words)
+          from = list.Append({Name: name, Orig: e.Name, Path: e.Path, Doc: e.Doc, Imported: false}, from)
+        end
+      end
+      k += 1
+    end
+  end
+  for w in names
+    if value.Len(words) < Most() and starts(prefix, w, fold) and w != prefix and not dict.Has(w, seen)
+      seen[w] = true
+      words = list.Append(w, words)
+      from = list.Append(missing, from)
+    end
+  end
+  {Words: words, From: from, Top: top}
+end
+
+defn UseLine(path, alias, imports)
+  (** The use of a package with the names its braces import, as cesia fmt writes it: sorted by the name each takes from its package, B as C where
+      the code calls it C, on one line, or wrapped at 120 columns with the lines after it two spaces in. alias is the name the code gives the package.
+
+        UseLine("std/text", "str", [{Name: "Up", Orig: "Upper"}, {Name: "Lower", Orig: "Lower"}]) --> "use std/text as str {Lower, Upper as Up}" *)
+  head = if alias == aliasOf(path) "use $path" else "use $path as $alias" end
+  if value.Len(imports) == 0
+    return head
+  end
+  pieces = [if i.Name == i.Orig i.Orig else "$(i.Orig) as $(i.Name)" end for i in list.SortBy(i -> i.Orig, imports)]
+  lines = []
+  line = "$head {"
+  for k in 1..value.Len(pieces)
+    piece = "$(pieces[k])$(if k < value.Len(pieces) "," else "}" end)"
+    if k > 1 and value.Len(line) + 1 + value.Len(piece) > 120
+      lines = list.Append(line, lines)
+      line = "  $piece"
+    else
+      line = if k == 1 "$line$piece" else "$line $piece" end
+    end
+  end
+  str.Join("\n", list.Append(line, lines))
+end
+
+defn WithImport(from, b)
+  (** The buffer after a completion of a name of the index, from as Offered gives it, with its import: the name added to the braces of the use of its
+      package, braces added to a use that has none, or a use written for it among the use lines in the order of their paths, or above the first line
+      of code with a blank line after it; and both as one step of undo. The cursor stays on its word. A word of no package, or one the file has
+      already, changes nothing more: a name of std/ after its module and a dot brings its use as WithUse does. *)
+  if value.IsMissing(from)
+    return WithUse(b)
+  end
+  if from.Imported
+    return b
+  end
+  top = TopOf(b)
+  item = {Name: from.Name, Orig: from.Orig}
+  mine = [u for u in top.Uses if u.Path == from.Path]
+  if value.Len(mine) > 0
+    u = mine[1]
+    return text.JoinSteps(text.ReplacedLines(u.Line, u.Last, UseLine(u.Path, u.Name, list.Append(item, u.Imports)), b))
+  end
+  line = UseLine(from.Path, aliasOf(from.Path), [item])
+  later = [u.Line for u in top.Uses if u.Path > from.Path]
+  at = if value.Len(later) > 0 later[1] else if value.Len(top.Uses) > 0 list.Last(top.Uses).Last + 1 else top.Code end
+  blank = value.Len(top.Uses) == 0 and at <= rope.LineCount(b.Rope) and str.Trim(rope.Line(at, b.Rope)) != ""
+  words = if at > rope.LineCount(b.Rope) "\n$line" else "$line\n$(if blank "\n" else "" end)" end
+  c = b.Cursor
+  added = if at > rope.LineCount(b.Rope) 0 else if blank 2 else 1 end
+  done = if at > rope.LineCount(b.Rope) text.InsertWords(words, text.ToFileEnd(b)) else text.InsertWords(words, text.Place(at, 0, b)) end
+  text.JoinSteps(text.Place(c.Line + added, c.Column, done))
+end
+
+defn Unimported(names, b)
+  (** The buffer with the names out of the braces of its uses, as C-c c u takes those that cesia check says are never read: braces left empty go, and
+      so does a use left with nothing the file reads through it, its name followed by a dot nowhere in the file. One step of undo; a buffer that
+      imports none of the names is as it was.
+
+        rope.Text(Unimported(["L"], text.Of("use std/text {Lower as L, Upper}\nUpper(s)", "a.ce")).Rope) --> "use std/text {Upper}\nUpper(s)" *)
+  out = b
+  steps = 0
+  for u in list.Reverse(TopOf(b).Uses)
+    kept = [i for i in u.Imports if not (i.Name in names)]
+    if value.Len(kept) < value.Len(u.Imports)
+      lines = rope.LineCount(out.Rope)
+      rest = if u.Last < lines rope.Slice(rope.LineStart(u.Last + 1, out.Rope), rope.Size(out.Rope), out.Rope) else "" end
+      gone = value.Len(kept) == 0 and not regex.Test("(^|[^A-Za-z0-9_.])$(u.Name)[.]", rest)
+      out = if not gone
+        text.ReplacedLines(u.Line, u.Last, UseLine(u.Path, u.Name, kept), out)
+      else if u.Last < lines
+        text.ReplacedLines(u.Line, u.Last + 1, rope.Line(u.Last + 1, out.Rope), out)
+      else
+        text.ReplacedLines(u.Line, u.Last, "", out)
+      end
+      steps += 1
+      if steps > 1
+        out = text.JoinSteps(out)
+      end
+    end
+  end
+  out
 end

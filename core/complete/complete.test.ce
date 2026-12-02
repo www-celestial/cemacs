@@ -49,3 +49,44 @@ isUseAfterHeader() = used(ce(4, 8, "(* A header\n   on two lines *)\n\nio.Print"
 isUseOneUndo() = rope.Text(text.Undo(complete.WithUse(text.Completed("Print", 2, ce(1, 5, "io.Pr")))).Rope) == "io.Pr"
 isUseNoneUnchanged() = complete.WithUse(ce(2, 8, "use std/io\nio.Print")).Version == 0
 isTopOf() = value.Equal([u.Name for u in complete.TopOf(ce(1, 0, "use std/text as str\nuse std/io\nx = 1\nuse std/list")).Uses], ["str", "io"])
+
+(* Names by package: the use lines with braces, the index of names, Tab's ranking, and the import an accepted name brings. *)
+isTopOfImports() = value.Equal(complete.TopOf(ce(1, 0, "use std/text as str {Upper,\n  Lower as Low}\nx = 1")).Uses,
+  [{Line: 1, Last: 2, Name: "str", Path: "std/text", Imports: [{Name: "Upper", Orig: "Upper"}, {Name: "Low", Orig: "Lower"}]}])
+isTopOfCodeAfterBraces() = complete.TopOf(ce(1, 0, "use src/web {\n  Table}\n\nx = 1")).Code == 4
+
+entry(name, path, doc) = {Name: name, Path: path, Doc: doc}   (** An entry of the index. *)
+index() = complete.IndexOf([entry("Table", "src/web", "A table."), entry("Text", "src/web", "A text."), entry("Stack", "src/web", "A stack."),
+  entry("Table", "src/report", "A table of a report."), entry("Total", "std/stats", "The sum."), entry("Point", "src/geo", "A point.")])
+offered(prefix, words, line, column) = complete.Offered(prefix, str.Lower(prefix) == prefix, ce(line, column, words), [], ["table"], index())
+isIndexSorted() = value.Equal(index().Keys, ["point", "stack", "table", "table", "text", "total"])
+isRanked() = value.Equal(offered("T", "use src/web {Text}\nT", 2, 1).Words, ["Text", "Table", "Table", "Total"])
+isImportedFirst() = offered("T", "use src/web {Text}\nT", 2, 1).From[1].Imported and offered("T", "use src/web {Text}\nT", 2, 1).From[1].Doc == "A text."
+isUsedPackageBeforeOthers() = value.Equal([f.Path for f in list.Skip(1, offered("T", "use src/web {Text}\nT", 2, 1).From)], ["src/web", "src/report", "std/stats"])
+isBufferWordsSecond() = value.Equal(offered("Ta", "use src/web {Stack}\nTall = 1\nTa", 3, 2).Words, ["Tall", "Table", "Table"])
+isKeywordsLast() = list.Last(offered("ta", "ta", 1, 2).Words) == "table" and value.IsMissing(list.Last(offered("ta", "ta", 1, 2).From))
+isClashTakesAs() = value.Equal(offered("Ta", "use src/web {Table}\nTa", 2, 2).Words, ["Table", "ReportTable"]) and
+  offered("Ta", "use src/web {Table}\nTa", 2, 2).From[2].Orig == "Table"
+isAfterDotPlain() = value.Equal(offered("Ta", "web.Ta", 1, 6).From, [missing for w in offered("Ta", "web.Ta", 1, 6).Words])
+isNoIndexAsBefore() = value.Equal(complete.Offered("ab", false, ce(1, 2, "ab abc"), [], ["abs"], missing).Words, ["abc", "abs"])
+
+(* The import that a name accepted from the index brings: into the braces of its use, or a use written for it. *)
+imported(prefix, words, line, column, k) = (o -> rope.Text(complete.WithImport(o.From[k], text.Completed(o.Words[k], value.Len(prefix), ce(line, column, words))).Rope))(offered(prefix, words, line, column))
+isImportIntoBraces() = imported("Ta", "use src/web {Text}\nTa", 2, 2, 1) == "use src/web {Table, Text}\nTable"
+isImportBracesAdded() = imported("Ta", "use src/web\nTa", 2, 2, 1) == "use src/web {Table}\nTable"
+isImportUseWritten() = imported("Po", "use src/web\n\nPo", 3, 2, 1) == "use src/geo {Point}\nuse src/web\n\nPoint"
+isImportUseFirst() = imported("Po", "x = 1\nPo", 2, 2, 1) == "use src/geo {Point}\n\nx = 1\nPoint"
+isImportAs() = imported("Ta", "use src/web {Table}\nTa", 2, 2, 2) == "use src/report {Table as ReportTable}\nuse src/web {Table}\nReportTable"
+isImportAliasKept() = imported("Ta", "use src/web as w {Text}\nTa", 2, 2, 1) == "use src/web as w {Table, Text}\nTable"
+isImportAlreadyThere() = imported("Te", "use src/web {Text}\nTe", 2, 2, 1) == "use src/web {Text}\nText"
+isImportOneUndo() = rope.Text(text.Undo((o -> complete.WithImport(o.From[1], text.Completed(o.Words[1], 2, ce(2, 2, "use src/web\nTa"))))(offered("Ta", "use src/web\nTa", 2, 2))).Rope) == "use src/web\nTa"
+isImportCursorMoves() = (o -> complete.WithImport(o.From[1], text.Completed(o.Words[1], 2, ce(3, 2, "use src/web\n\nPo"))).Cursor)(offered("Po", "use src/web\n\nPo", 3, 2)) == {Line: 4, Column: 5}
+isUseLineSorted() = complete.UseLine("src/web", "web", [{Name: "Column$k", Orig: "Column$k"} for k in 1..10]) ==
+  "use src/web {Column1, Column10, Column2, Column3, Column4, Column5, Column6, Column7, Column8, Column9}"
+isUseLineWrapsLong() = value.Len(str.Split("\n", complete.UseLine("deps/www-celestial/ceres/src/web", "web", [{Name: "LongComponentName$k", Orig: "LongComponentName$k"} for k in 1..8]))) == 2
+
+(* C-c c u: the names a check says are never read, out of their braces; a use left with nothing to give goes. *)
+isUnimported() = rope.Text(complete.Unimported(["Low"], ce(1, 0, "use std/text {Lower as Low, Upper}\nUpper(s)")).Rope) == "use std/text {Upper}\nUpper(s)"
+isUnimportedBracesGone() = rope.Text(complete.Unimported(["Upper"], ce(1, 0, "use std/text {Upper}\ntext.Lower(s)")).Rope) == "use std/text\ntext.Lower(s)"
+isUnimportedUseGone() = rope.Text(complete.Unimported(["Upper"], ce(1, 0, "use std/io\nuse std/text {Upper}\nio.Print(1)")).Rope) == "use std/io\nio.Print(1)"
+isUnimportedNone() = complete.Unimported(["Nope"], ce(1, 0, "use std/text {Upper}\nUpper(s)")).Version == 0

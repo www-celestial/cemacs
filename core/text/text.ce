@@ -911,6 +911,20 @@ defn Replaced(spans, b)
   edit(r, b.Cursor, list.Min([s.Line for s in spans]), false, false, b)
 end
 
+defn ReplacedLines(first, last, words, b)
+  (** The buffer with its lines first to last replaced by words, which may hold line ends, as one step of undo, as an import added to the braces of a
+      use writes them; a cursor below them moves with its line, one on them stays where it was.
+
+        rope.Text(ReplacedLines(1, 2, "x", Of("a\nb\nc", missing)).Rope) --> "x\nc"
+        ReplacedLines(1, 1, "x\ny", Place(2, 1, Of("a\nbc", missing))).Cursor --> {Line: 3, Column: 1} *)
+  from = ByteOf({Line: first, Column: 0}, b)
+  to = ByteOf({Line: last, Column: width(last, b)}, b)
+  c = b.Cursor
+  shift = value.Len(str.Split("\n", words)) - (last - first + 1)
+  at = if c.Line > last {Line: c.Line + shift, Column: c.Column} else c end
+  edit(rope.Insert(from, words, rope.Delete(from, to, b.Rope)), at, first, false, false, b)
+end
+
 defn Retyped(words, b)
   (** The buffer with its whole text replaced by words, as one step of undo, as cesia fmt gives it at a save: the cursor stays on its line, moved with the
       indent of that line when the lines didn't change in number, and brought inside the text.

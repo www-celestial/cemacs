@@ -102,6 +102,14 @@ what a key can lead to, so no key has to be learnt before the start.
   `result.Unwrap(x)`.
 - Completing a name of std/ after its module, as `io.Print`, writes the `use` it needs at the top, `use std/io`, in the same
   step of undo.
+- Tab offers the names of the packages, ranked: the names the file has (its imports, its own package), the words of the
+  buffers, the names of the packages it uses, then of the project's other packages, `deps/` and std/, then the keywords;
+  each name of a package comes with its package and the first line of its documentation. Taking one imports it, as Cesia's
+  `use PATH {Name}`: into the braces of its use, in their order, or a use written for it, in one step of undo; a name the
+  file has already from another package comes as `ReportTable`, imported with `as`. The index is made in the background by
+  `tools/index.ce`, its part of std/ and `deps/` kept in `~/.cache/cemacs` under a fingerprint of Cesia and `cesia.lock`,
+  and a file of the project saved is read again alone; Tab costs 0.1 to 0.7 ms more than before, with up to twice as many
+  words. `C-c c u` takes out of the braces the imports that `cesia check` says are never read.
 - Errors in the lines: `cesia check` runs in the background after a pause or a save, its marks move with their lines, and
   `M-g n` and `M-g p` go from one to the next. A buffer over 1 MB is not checked, and its mode line says so.
 - Names, from `cesia lsp`: `M-.` goes to a definition and `M-,` back, `M-?` lists every place that reads a name, `C-c c m`

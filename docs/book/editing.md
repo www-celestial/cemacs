@@ -194,12 +194,20 @@ line is at its place already and the cursor ends a word: the letters, digits and
 right after it. Else Tab puts the line at its place, as above. This is what Emacs does with `tab-always-indent` set to
 `complete`.
 
-The words come from three places, in this order, each word once, at most 100:
+The words come from five places, in this order, each word once from each package, at most 100:
 
-1. the text of the buffer around the cursor, 64 KB before it and 64 KB after it, the nearest word first;
-2. the other buffers, the same way around their cursors;
-3. the names of Cesia: its keywords, and the public names of its standard library without their module, as `Concat` for
-   `list.Concat`, read once, at the first completion.
+1. the names the file has: those the braces of its uses import, as `Text` of `use src/web {Text}`, and the public names
+   of its own package;
+2. the text of the buffer around the cursor, 64 KB before it and 64 KB after it, the nearest word first, then the other
+   buffers, the same way around their cursors;
+3. the public names of the packages the file uses that its braces don't list, as `Table` when it has `use src/web`;
+4. the public names of the other packages of the project, its source folders and `deps/`, and of Cesia's standard library;
+5. the keywords of Cesia.
+
+The names of the packages come from an index that Cemacs makes in the background the first time a file of Cesia of a
+project is edited, at the first pause, as the check waits for one, by `tools/index.ce`, and keeps for the session; until it is there, the third and fourth places are the
+public names of the standard library without their module, as `Concat` for `list.Concat`, read once, at the first
+completion. See [Names of the packages](#names-of-the-packages) below.
 
 A word typed with no capital also finds the words with capitals, as a search does: `byte` finds `ByteFind`. A word with a
 capital finds only words that start as it is written. Emacs's `dabbrev-expand`, `M-/`, and Vim's `Ctrl-N` also take their
@@ -241,6 +249,63 @@ textOf(press.Press(["M->", "list.Ord", "tab"], editor("", "a.ce"))) --> "use std
 
 The list shows eight words at a time, and moves with the word chosen. In a file of another language, Tab types its text as
 before, and doesn't complete. [Speed](performance.md#completion) gives what a completion costs.
+
+### Names of the packages
+
+A name of a package comes in the list with its package and the first line of its documentation, dimmed after it. Taking
+it writes the name alone and imports it, as [Names one by one](https://www-celestial.github.io/cesia-lang/packages.html#names-one-by-one)
+of Cesia's book tells: into the braces of the use of its package, in their order, or braces added to that use, or a use
+written for it among the others, in the order of their paths, or above the first line of code. One undo takes back the
+name and its import at once.
+
+![Ta typed in a file that has use src/web {Stack, Text}, then Tab: the list shows Table with web and the first line of its documentation, A table of rows under a header, with a scroll bar, then Table with report and its own, then the Table of std/fiber, of std/frame and of std/sql, each with its package and the first line of its documentation.](images/editing-imports.png)
+
+The examples give the editor an index made by hand, as `tools/index.ce` makes one from a project:
+
+```cesia
+use core/complete
+
+defn indexed(words, path)
+  (** The editor of words, with an index of two packages of a project, src/web and src/report. *)
+  s = editor(words, path)
+  s.Index = complete.IndexOf([{Name: "Table", Path: "src/web", Doc: "A table of rows under a header.", File: "src/web/table.ce"},
+    {Name: "Text", Path: "src/web", Doc: "A line of text.", File: "src/web/text.ce"},
+    {Name: "Table", Path: "src/report", Doc: "A table of a report, for print.", File: "src/report/table.ce"}])
+  s
+end
+
+listed = press.Press(["M->", "Ta", "tab"], indexed("use src/web {Text}\n\n", "a.ce"))
+listed.Completion.Words --> ["Table", "Table"]
+[f.Path for f in listed.Completion.From] --> ["src/web", "src/report"]
+textOf(press.Press(["tab"], listed)) --> "use src/web {Table, Text}\n\nTable"
+textOf(press.Press(["M->", "Ta", "tab", "C-n", "tab"], indexed("x = 1\n", "a.ce"))) --> "use src/report {Table}\n\nx = 1\nTable"
+```
+
+Two packages that give one name are both offered, each with its package: nothing is chosen for you, as IntelliJ adds an
+import alone only when there is one to choose. A name the file has already from another package comes with `as`: in a
+file that imports the `Table` of `src/web`, the `Table` of `src/report` is offered as `ReportTable`, which taking imports
+as `use src/report {Table as ReportTable}`:
+
+```cesia
+textOf(press.Press(["M->", "Ta", "tab", "C-n", "tab"], indexed("use src/web {Table}\n\n", "a.ce"))) --> "use src/report {Table as ReportTable}\nuse src/web {Table}\n\nReportTable"
+```
+
+A name completed after its package and a dot, as `io.Pri`, keeps its package, as above: the qualified way stays the one for
+verbs, and brings only the use.
+
+`C-c c u` takes out of the braces the names that [the check](check.md) says the file never reads, and a use left with
+nothing the file reads through it, in one step of undo; it says which. The check is the one of `cesia check`, so the editor
+and the command line agree on what is unused.
+
+| Keys | Command | What it does |
+|---|---|---|
+| `C-c c u` | [imports.Unused] | takes the imports never read out of their braces, and a use left with nothing to give |
+
+The index holds every public name of the standard library and of the project's packages, its source folders and `deps/`.
+The part of `std/` and `deps/`, which changes only with Cesia and `cesia.lock`, is kept in the folder of caches,
+`~/.cache/cemacs`, under a fingerprint of the binary of Cesia and of the lock, and read from there in a few ms after the
+first time; the files of the source folders are read each time it is made, and a file of them saved is read again, alone,
+at the next pause, about 1 ms. Tab reads the index by halves, a sorted list of names, and never makes it.
 
 ## Forms of Cesia
 

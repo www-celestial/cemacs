@@ -1,0 +1,193 @@
+(** The names of the packages that Tab offers, and the imports of a file: the index of every public name of std/ and of the project, with its package
+    and the first line of its documentation, which complete.Offered ranks and complete.WithImport imports; and C-c c u, which takes out of the braces of
+    the uses the names that cesia check says are never read. The index is made in the background, by tools/index.ce run from a fiber, when a file of
+    Cesia is first edited in a project, after a pause as the check waits for one, and kept for the session: until it is there, Tab offers what it did
+    before. A file of the project's source folders saved is read again, alone, at the next pause, about 1 ms. src/cemacs.ce adds the hooks of Hooked
+    to the config and these Keys. *)
+use core/commands
+use core/complete
+use core/indent
+use core/text
+use src/check
+use src/folders
+use src/rope
+use std/dict
+use std/fiber
+use std/json
+use std/list
+use std/regex
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+Keys() = {"C-c c u": Unused}   (** C-c c u, in the group of the code: the imports never read taken out. *)
+
+(** The seconds tools/index.ce may take before it is ended. *)
+IndexLimit() = 60
+
+defn RootOf(path)
+  (** The root of the project of a file: the nearest folder above it that holds a cesia.toml, or "" for a file of none.
+
+        RootOf("/") --> "" *)
+  dir = folders.Parent(path)
+  while dir != "" and dir != "/" and dir != folders.Parent(dir)
+    if sys.Exists("$dir/cesia.toml")
+      return dir
+    end
+    dir = folders.Parent(dir)
+  end
+  ""
+end
+
+(** The folder where tools/index.ce keeps the names of std/ and deps/: ~/.cache/cemacs, read from HOME, the one variable of the folders of the person
+    that Cemacs may read beside XDG_DATA_HOME, so that it asks no new permission. *)
+cacheFolder() = "$(sys.Env("HOME"))/.cache/cemacs"
+
+defn IndexOf(state)
+  (** The index of names of the session, {Root, Keys, Entries}, or missing: a state from before this field has none. *)
+  match state
+    {Index: index} -> index
+    else -> missing
+  end
+end
+
+defn indexing(state)
+  (** The making of the index that runs, {Root, Channel}, or missing. *)
+  match state
+    {Indexing: i} -> i
+    else -> missing
+  end
+end
+
+(** The path of a buffer's file from the root of the file system, or missing for a buffer of no file. *)
+pathOf(b) = if value.IsMissing(b.Path) missing else folders.Absolute(b.Path, sys.Env("PWD")) end
+
+defn Started(delay, state)
+  (** The state with the index asked for, when the current buffer is a file of Cesia of another project than the index's, no index is on its way,
+      and no key came for delay seconds, as the check waits: a file is looked at once, not at each tick. *)
+  b = state.Buffers[state.Current]
+  if not indent.IsCesia(b) or value.IsMissing(b.Path) or value.IsSome(indexing(state)) or b.Path == dict.GetOr("IndexAsked", "", state)
+    return state
+  end
+  if commands.Still(state) < delay
+    return state
+  end
+  s = state
+  s.IndexAsked = b.Path
+  root = RootOf(pathOf(b))
+  index = IndexOf(s)
+  if value.IsSome(index) and index.Root == root
+    return s
+  end
+  cache = cacheFolder()
+  ch = fiber.Channel()
+  args = ["run", "--allow", "read,write=$cache", "$(commands.Home(state))/tools/index.ce"]
+  words = json.Text({Root: root, Cache: cache})
+  _ = fiber.Spawn(() -> fiber.Send(sys.Run("cesia", args, input = words, timeout = IndexLimit()), ch))
+  s.Indexing = {Root: root, Channel: ch}
+  s
+end
+
+defn Finished(state)
+  (** The state once the index asked for is made, if it is: kept for its root. One that failed is dropped, and Tab offers what it did before. *)
+  i = indexing(state)
+  if value.IsMissing(i)
+    return state
+  end
+  got = fiber.Receive(i.Channel, timeout = 0)
+  if result.IsErr(got)
+    return state
+  end
+  s = state
+  s.Indexing = missing
+  ran = got.Value
+  parsed = if result.IsOk(ran) and ran.Value.Code == 0 json.Parse(str.Trim(ran.Value.Out)) else result.Err("") end
+  if result.IsErr(parsed) or not value.IsDict(parsed.Value) or not dict.Has("Entries", parsed.Value)
+    return s
+  end
+  made = complete.IndexOf([e for e in parsed.Value["Entries"] if wellMade(e)])
+  made.Root = parsed.Value["Root"]
+  s.Index = made
+  s
+end
+
+(** Is an entry of the answer of tools/index.ce one the index can take: a map whose Name, Path and Doc are texts, Name a name of Cesia? An answer
+    is input from another program, checked before it reaches the list of Tab or a use line. *)
+wellMade(e) = value.IsDict(e) and value.IsText(dict.GetOr("Name", missing, e)) and value.IsText(dict.GetOr("Path", missing, e)) and
+  value.IsText(dict.GetOr("Doc", missing, e)) and regex.Test("^[A-Za-z][A-Za-z0-9]*$", e.Name) and regex.Test("^[A-Za-z0-9._/-]+$", e.Path)
+
+defn Saved(state)
+  (** After a save, the file saved noted for the index, when it is a file of the project's own folders: its names are read again at the next pause,
+      see Refreshed, so that the save itself costs nothing more. *)
+  index = IndexOf(state)
+  b = state.Buffers[state.Current]
+  path = pathOf(b)
+  if value.IsMissing(index) or value.IsMissing(path) or index.Root == "" or not indent.IsCesia(b) or not str.StartsWith("$(index.Root)/", path)
+    return state
+  end
+  file = str.Slice(value.Len(index.Root) + 2, value.Len(path), path)
+  if str.StartsWith("deps/", file) or str.StartsWith("std/", file) or str.EndsWith(".test.ce", file)
+    return state
+  end
+  s = state
+  s.IndexStale = {File: file, Words: rope.Text(b.Rope)}
+  s
+end
+
+defn Refreshed(delay, state)
+  (** The index with the names of the file saved last read again, its old names out and its new ones in, once no key came for delay seconds. *)
+  stale = dict.GetOr("IndexStale", missing, state)
+  index = IndexOf(state)
+  if value.IsMissing(stale) or value.IsMissing(index) or commands.Still(state) < delay
+    return state
+  end
+  made = complete.IndexOf(list.Concat([e for e in index.Entries if dict.GetOr("File", "", e) != stale.File], complete.Defined(stale.File, stale.Words)))
+  made.Root = index.Root
+  s = state
+  s.Index = made
+  s.IndexStale = missing
+  s
+end
+
+(** The name that a warning of cesia check says is imported and never read, or missing for another message. *)
+unread(message) = (m -> if value.IsMissing(m) missing else m.Groups[1] end)(regex.Find("^([A-Z][A-Za-z0-9]*) is imported and never read[.]$", message))
+
+defn Unused(state)
+  (** Takes out of the braces of the uses of the current file the names that cesia check says are never read, and the uses left with nothing to give,
+      as one step of undo: see complete.Unimported. The marks of the check are read when they are those of the text as it is, else the check runs once,
+      which waits for it. *)
+  b = state.Buffers[state.Current]
+  if not indent.IsCesia(b)
+    return commands.Say("Not a file of Cesia.", state)
+  end
+  marks = text.MarksOf(b)
+  if dict.GetOr("Checked", -1, b) != b.Version
+    ran = sys.Run("cesia", ["check", "--json", "--stdin", text.FileOf(b)], input = rope.Text(b.Rope))
+    if result.IsErr(ran)
+      return commands.Say("cesia check can't run.", state)
+    end
+    marks = check.Marks(ran.Value.Out, text.FileOf(b))
+  end
+  names = [n for n in [unread(m.Message) for m in marks] if value.IsSome(n)]
+  if value.Len(names) == 0
+    return commands.Say("No import is unused.", state)
+  end
+  s = state
+  s.Buffers[state.Current] = complete.Unimported(names, b)
+  commands.Say("Unused imports taken out: $(str.Join(", ", names)).", s)
+end
+
+defn Hooked(config)
+  (** A config with the hooks of the index over those it has: at each tick, its Idle then this one's, which asks for the index after its CheckDelay,
+      takes it once made, and reads a file saved again after the same pause; Saved, which notes the file; it moves while the index is being made or a
+      file waits to be read again. *)
+  c = config
+  idle = dict.GetOr("Idle", s -> s, config)
+  saved = dict.GetOr("Saved", s -> s, config)
+  moving = dict.GetOr("Moving", s -> false, config)
+  c.Idle = s -> Refreshed(config.CheckDelay(), Finished(Started(config.CheckDelay(), idle(s))))
+  c.Saved = s -> Saved(saved(s))
+  c.Moving = s -> moving(s) or value.IsSome(indexing(s)) or value.IsSome(dict.GetOr("IndexStale", missing, s))
+  c
+end

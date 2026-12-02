@@ -212,12 +212,22 @@ Tab complète quand la ligne est déjà à sa place et que le curseur finit un m
 (`_`) juste avant lui, sans aucun juste après. Sinon, Tab met la ligne à sa place, comme plus haut. C'est ce que fait Emacs
 avec `tab-always-indent` à `complete`.
 
-Les mots viennent de trois endroits, dans cet ordre, chaque mot une fois, 100 au plus :
+Les mots viennent de cinq endroits, dans cet ordre, chaque mot une fois par package, 100 au plus :
 
-1. le texte du buffer autour du curseur, 64 KB avant lui et 64 KB après, le mot le plus proche d'abord ;
-2. les autres buffers, de la même façon autour de leur curseur ;
-3. les noms de Cesia : ses mots-clés, et les noms publics de sa bibliothèque standard sans leur module, comme `Concat` pour
-   `list.Concat`, lus une fois, à la première completion.
+1. les noms que le fichier a : ceux qu'importent les accolades de ses use, comme `Text` de `use src/web {Text}`, et les
+   noms publics de son propre package ;
+2. le texte du buffer autour du curseur, 64 KB avant lui et 64 KB après, le mot le plus proche d'abord, puis les autres
+   buffers, de la même façon autour de leur curseur ;
+3. les noms publics des packages que le fichier utilise et que ses accolades ne listent pas, comme `Table` quand il a
+   `use src/web` ;
+4. les noms publics des autres packages du projet, ses dossiers de sources et `deps/`, et de la bibliothèque standard de
+   Cesia ;
+5. les mots-clés de Cesia.
+
+Les noms des packages viennent d'un index que Cemacs fait en arrière-plan la première fois qu'un fichier de Cesia d'un
+projet est édité, à la première pause, comme le check en attend une, par `tools/index.ce`, et garde pour la session ; tant qu'il n'est pas là, les troisième et quatrième
+endroits sont les noms publics de la bibliothèque standard sans leur module, comme `Concat` pour `list.Concat`, lus une
+fois, à la première completion. Voir [Les noms des packages](#les-noms-des-packages) plus bas.
 
 Un mot tapé sans majuscule trouve aussi les mots qui en ont, comme le fait une recherche : `byte` trouve `ByteFind`. Un mot
 avec une majuscule ne trouve que les mots qui commencent tels qu'il est écrit. Le `dabbrev-expand` d'Emacs, `M-/`, et le
@@ -260,6 +270,63 @@ textOf(press.Press(["M->", "list.Ord", "tab"], editor("", "a.ce"))) --> "use std
 
 La liste montre huit mots à la fois, et défile avec le mot choisi. Dans un fichier d'un autre langage, Tab tape son texte
 comme avant, et ne complète pas. [Vitesse](performance.md#la-completion) donne ce que coûte une completion.
+
+### Les noms des packages
+
+Un nom d'un package vient dans la liste avec son package et la première ligne de sa documentation, en plus pâle après lui.
+Le prendre écrit le nom seul et l'importe, comme le dit [Names one by one](https://www-celestial.github.io/cesia-lang/packages.html#names-one-by-one)
+(les noms un par un) du livre de Cesia : dans les accolades du use de son package, dans leur ordre, ou des accolades
+ajoutées à ce use, ou un use écrit pour lui parmi les autres, dans l'ordre de leurs chemins, ou au-dessus de la première
+ligne de code. Un seul undo reprend le nom et son import ensemble.
+
+![Ta tapé dans un fichier qui a use src/web {Stack, Text}, puis Tab : la liste montre Table avec web et la première ligne de sa documentation, A table of rows under a header, with a scroll bar, puis Table avec report et la sienne, puis la Table de std/fiber, de std/frame et de std/sql, chacune avec son package et la première ligne de sa documentation.](../../book/images/editing-imports.png)
+
+Les exemples donnent à l'éditeur un index fait à la main, comme `tools/index.ce` en fait un à partir d'un projet :
+
+```cesia
+use core/complete
+
+defn indexed(words, path)
+  (** The editor of words, with an index of two packages of a project, src/web and src/report. *)
+  s = editor(words, path)
+  s.Index = complete.IndexOf([{Name: "Table", Path: "src/web", Doc: "A table of rows under a header.", File: "src/web/table.ce"},
+    {Name: "Text", Path: "src/web", Doc: "A line of text.", File: "src/web/text.ce"},
+    {Name: "Table", Path: "src/report", Doc: "A table of a report, for print.", File: "src/report/table.ce"}])
+  s
+end
+
+listed = press.Press(["M->", "Ta", "tab"], indexed("use src/web {Text}\n\n", "a.ce"))
+listed.Completion.Words --> ["Table", "Table"]
+[f.Path for f in listed.Completion.From] --> ["src/web", "src/report"]
+textOf(press.Press(["tab"], listed)) --> "use src/web {Table, Text}\n\nTable"
+textOf(press.Press(["M->", "Ta", "tab", "C-n", "tab"], indexed("x = 1\n", "a.ce"))) --> "use src/report {Table}\n\nx = 1\nTable"
+```
+
+Deux packages qui donnent un même nom sont proposés tous les deux, chacun avec son package : rien n'est choisi pour vous,
+comme IntelliJ n'ajoute un import seul que quand il n'y en a qu'un à choisir. Un nom que le fichier a déjà d'un autre
+package vient avec `as` : dans un fichier qui importe la `Table` de `src/web`, la `Table` de `src/report` est proposée comme
+`ReportTable`, que la prendre importe en `use src/report {Table as ReportTable}` :
+
+```cesia
+textOf(press.Press(["M->", "Ta", "tab", "C-n", "tab"], indexed("use src/web {Table}\n\n", "a.ce"))) --> "use src/report {Table as ReportTable}\nuse src/web {Table}\n\nReportTable"
+```
+
+Un nom complété après son package et un point, comme `io.Pri`, garde son package, comme plus haut : l'écriture qualifiée
+reste celle des verbes, et n'amène que le use.
+
+`C-c c u` sort des accolades les noms que [le check](check.md) dit que le fichier ne lit jamais, et un use à qui il ne
+reste rien que le fichier lise par lui, en une seule étape d'annulation ; il dit lesquels. Le check est celui de
+`cesia check`, si bien que l'éditeur et la ligne de commande sont d'accord sur ce qui est inutilisé.
+
+| Touches | Commande | Ce qu'elle fait |
+|---|---|---|
+| `C-c c u` | [imports.Unused] | sort de leurs accolades les imports jamais lus, et un use à qui il ne reste rien à donner |
+
+L'index contient chaque nom public de la bibliothèque standard et des packages du projet, ses dossiers de sources et
+`deps/`. La part de `std/` et de `deps/`, qui ne change qu'avec Cesia et `cesia.lock`, est gardée dans le dossier des
+caches, `~/.cache/cemacs`, sous une empreinte du binaire de Cesia et du lock, et relue de là en quelques ms après la
+première fois ; les fichiers des dossiers de sources sont lus à chaque fois qu'il est fait, et un de ces fichiers
+enregistré est relu, seul, à la pause suivante, en 1 ms environ. Tab lit l'index par moitiés, une liste triée de noms, et ne le fait jamais.
 
 ## Les formes de Cesia
 

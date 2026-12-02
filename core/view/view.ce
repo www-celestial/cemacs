@@ -1158,9 +1158,37 @@ end
 (** How many words the list of completions shows at once. *)
 CompleteRows() = 8
 
+defn CompletionNote(from)
+  (** What the list of completions shows after a name of a package: its package, then the first line of its documentation, cut at NoteLimit()
+      characters; B as C for a name imported with another name; "" for a word of no package.
+
+        CompletionNote({Name: "Table", Orig: "Table", Path: "src/web", Doc: "A table.", Imported: false}) --> "web  A table."
+        CompletionNote({Name: "ReportTable", Orig: "Table", Path: "src/report", Doc: "", Imported: false}) --> "report.Table as ReportTable" *)
+  if value.IsMissing(from)
+    return ""
+  end
+  alias = list.Last(str.Split("/", from.Path))
+  where = if from.Name == from.Orig alias else "$alias.$(from.Orig) as $(from.Name)" end
+  doc = if value.Len(from.Doc) > NoteLimit() "$(str.Slice(1, NoteLimit() - 1, from.Doc))…" else from.Doc end
+  if doc == "" where else "$where  $doc" end
+end
+
+(** The most characters of a documentation that the list of completions shows beside a name. *)
+NoteLimit() = 72
+
+defn fitted(note, room, look)
+  (** A note of the list of completions cut, with an ellipsis, to fit in room pixels of the text of the interface; "" when no room is left. *)
+  if note == "" or look.Width(note, "body") <= room
+    return note
+  end
+  n = math.Floor(value.Len(note) * room / look.Width(note, "body")) - 1
+  if n < 4 "" else "$(str.Slice(1, n, note))…" end
+end
+
 defn completions(state, layouts, look)
   (** The list of completions of the pane being edited, while one is open: at most CompleteRows() words under the word they complete, the one chosen on
-      a band of colour; above the line of the cursor where the pane has no room below it. *)
+      a band of colour, each name of a package followed by its package and the first line of its documentation (see CompletionNote), dimmed; above the
+      line of the cursor where the pane has no room below it. *)
   c = complete.Of(state)
   if value.IsMissing(c)
     return []
@@ -1177,7 +1205,16 @@ defn completions(state, layouts, look)
   rows = list.Min(CompleteRows(), value.Len(c.Words))
   first = if c.Picked <= rows 1 else c.Picked - rows + 1 end
   shown = list.Take(rows, list.Skip(first - 1, c.Words))
-  width = list.Reduce((w, word) -> list.Max(w, look.Width(word, "code")), 0, shown) + 16
+  from = match c
+    {From: f} -> f
+    else -> []
+  end
+  noted = [if first + k - 1 <= value.Len(from) CompletionNote(from[first + k - 1]) else "" end for k in 1..rows]
+  words = list.Reduce((w, word) -> list.Max(w, look.Width(word, "code")), 0, shown)
+  said = list.Reduce((w, note) -> list.Max(w, if note == "" 0 else look.Width(note, "body") + 24 end), 0, noted)
+  width = list.Min(words + said + 16, rect.Width - 16)
+  room = width - words - 40
+  notes = [fitted(note, room, look) for note in noted]
   height = rows * cell.Height + 8
   x = list.Max(rect.X, list.Min(columnX(c.At.Column - value.Len(str.Chars(c.Prefix)) - b.Left, rect, cell) - 8, rect.X + rect.Width - width))
   below = rowY(row + 1, rect, cell)
@@ -1189,6 +1226,9 @@ defn completions(state, layouts, look)
       out = list.Append(box(x + 2, top, width - 4, cell.Height, th.Picked, 3), out)
     end
     out = list.Append(inside("code", x + 8, top, shown[k], if first + k - 1 == c.Picked th.Bright else th.Ink end), out)
+    if notes[k] != ""
+      out = list.Append(textCommand(x + 8 + words + 24, top, notes[k], th.Muted), out)
+    end
   end
   out
 end
