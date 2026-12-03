@@ -208,7 +208,7 @@ fenêtre :
 | `TabText`, `WheelLines`, `ScrollMargin`, `DragZone`, `FontSize`, `HintDelay`, `CheckDelay`, `DeleteToTrash`, `Theme`, `Window` | les réglages |
 | `Start` | ce que fait l'éditeur une fois, à son démarrage |
 | `Options` | les options de la ligne de commande que prennent les apps, comme `--app` des cells : voir [Installer](install.md#le-lancer) |
-| `Idle`, `Saved`, `Moving`, `Settle` | les hooks, qu'ajoutent [check.Hooked] et [notebook.Hooked] : voir plus bas |
+| `Idle`, `Saved`, `Moving`, `Wake`, `Settle` | les hooks, qu'ajoutent [check.Hooked] et [notebook.Hooked] : voir plus bas |
 
 Chaque champ est une fonction, et la config elle-même aussi : l'état de l'éditeur contient la fonction `Config`, et
 l'appelle chaque fois qu'il a besoin d'une touche ou d'un réglage, deux ou trois fois pour une touche. C'est ce qui fait
@@ -408,10 +408,11 @@ les hooks de la config (des fonctions que le core appelle à des moments donnés
 |---|---|
 | `Idle(state)` | à chaque tick, l'événement qui compte le temps, avec [commands.Still] qui donne les secondes depuis la dernière touche |
 | `Saved(state)` | après chaque enregistrement |
-| `Moving(state)` | à chaque tour de la boucle : true demande des ticks, et une frame à chacun |
+| `Moving(state)` | à chaque tour de la boucle : true demande un tick à chaque tour, environ 60 par seconde au plus, comme il en faut à une animation ; un tick qui change ce que montre l'écran dessine une frame, un tick qui ne le change pas ne dessine rien |
+| `Wake(state)` | à chaque tour de la boucle : les secondes jusqu'au prochain tick dont l'app a besoin, 0 pour tout de suite, ou `missing` pour aucun ; l'éditeur dort jusqu'au plus proche, comme le fait la vérification pour son délai, si bien qu'une attente ne coûte rien |
 | `Settle(state)` | après chaque événement, avant que l'écran suive : ce qu'une app tire des buffers, remis juste avant la frame, comme les cells refont le fold (le repli) d'un fichier montré comme une app |
 
-[check.Hooked] pose les trois premiers, et [notebook.Hooked] `Settle` aussi. Une config sans eux a des hooks qui ne font rien. Pour ajouter les vôtres à côté de ceux de la
+[check.Hooked] pose `Idle`, `Saved` et `Wake`, et [notebook.Hooked] `Moving` et `Settle` aussi. Une config sans eux a des hooks qui ne font rien. Pour ajouter les vôtres à côté de ceux de la
 vérification, enveloppez-les, pour que les deux tournent :
 
 ```cesia
@@ -433,9 +434,24 @@ value.IsFunction(WithMine(check.Hooked(emacs.Config(mine))).Idle) --> true
 `Changed` rend alors `WithMine(config)` : la config qu'il reçoit a déjà les hooks de la vérification, que `before` garde.
 [Recettes](recipes.md#quelque-chose-après-chaque-enregistrement) enveloppe `Saved` de la même façon.
 
-Ne demandez des ticks que tant qu'il y a quelque chose à attendre : un éditeur dont le `Moving` vaut false ne dessine rien
-jusqu'à l'événement suivant, et dort jusqu'à ce qu'il arrive. Une fiber à vous ne tourne alors que toutes les
-250 millisecondes, le plus long sommeil de l'éditeur : demandez des ticks tant qu'elle a du travail.
+Ne demandez des ticks que tant qu'il y a quelque chose à attendre : un éditeur dont le `Moving` vaut false et dont le
+`Wake` vaut `missing` ne dessine rien jusqu'à l'événement suivant, et dort jusqu'à ce qu'il arrive. Pour attendre un moment,
+donnez à `Wake` les secondes qui restent, comme [check.Wake] donne ce qui reste du délai, plutôt qu'un `Moving` vrai à chaque
+tour ; pour attendre une fiber à vous, donnez [commands.PollSeconds] tant qu'elle travaille, et `Wake` y met un tick. Joignez
+le vôtre à celui qui est déjà là avec [commands.Earliest], comme `Moving` se joint avec `or`. Une fiber ne tourne que quand
+l'éditeur ne dort pas dans SDL : si rien n'est demandé, elle ne tourne que toutes les 250 millisecondes, le plus long sommeil
+de l'éditeur.
+
+Un hook lit les réglages dont il a besoin au moment où il tourne, avec [commands.Setting], et non dans la config que le
+`Hooked` de son app a reçue : le `Changed` de `user/` vient après toutes les apps, si bien que seule la config de l'état
+porte ses changements. La vérification lit ainsi son délai :
+
+```cesia
+use core/commands
+
+commands.Setting("CheckDelay", () -> 0.5, {Config: () -> {CheckDelay: () -> 2.0}}) --> 2.0
+commands.Setting("CheckDelay", () -> 0.5, {}) --> 0.5
+```
 
 ## Recharger Cemacs pendant qu'il tourne
 

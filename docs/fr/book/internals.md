@@ -386,13 +386,30 @@ ne peut pas montrer.
 
 1. Elle prend chaque événement qui attend : une touche, un texte, la souris, un changement de taille, la fenêtre fermée. Un
    signal TERM ou INT qui demande au programme de se terminer arrive comme la fenêtre fermée.
-2. Elle appelle la mise à jour sur chacun, dans l'ordre.
-3. Si l'état demande des frames à lui, [commands.Moving], elle donne à la mise à jour un tick, un événement `{Kind: "tick",
-   Seconds}` avec le temps depuis le dernier tour, au plus 0,05 seconde pour que rien ne saute après une pause, puis dessine
-   une frame, et laisse tourner les autres fibers.
-4. Sinon, elle ne dessine une frame que si un événement est arrivé, puis dort dans SDL jusqu'à ce que l'événement suivant
-   arrive, `SDL_WaitEventTimeout`, pendant au plus 250 millisecondes, [sdl.RestMs] ; puis les autres fibers tournent, et la
-   boucle recommence.
+2. Si l'état demande des ticks, [commands.Moving], et qu'un tick est dû, ou que des événements sont arrivés, elle donne
+   d'abord à la mise à jour un tick, un événement `{Kind: "tick", Seconds}` avec le temps depuis la dernière mise à jour,
+   au plus 0,05 seconde quand l'état veut un tick à chaque tour, pour que rien ne saute après une pause. Une touche qui
+   arrive après le tick fait repartir le compte du temps sans touche, [commands.Still].
+3. Elle appelle la mise à jour sur chaque événement, dans l'ordre, puis fait la frame du nouvel état si quelque chose est
+   arrivé.
+4. Elle dort dans SDL jusqu'à ce qu'un événement arrive, `SDL_WaitEventTimeout` : jusqu'au tick dû pour un état qui bouge,
+   au plus 250 millisecondes, [sdl.RestMs], pour un état qui ne bouge pas ; puis les autres fibers tournent, et la boucle
+   recommence. [commands.Wake] dit quand le prochain tick est dû : tout de suite, à chaque tour, pour ce qui bouge à
+   l'écran ; plus tard pour ce qui attend, comme la vérification qui attend son délai, ou regarde le processus qui vérifie
+   chaque soixantième de seconde, le temps d'une frame, [commands.PollSeconds]. Le tick compte alors toute l'attente dans
+   `Seconds`, et l'attente ne coûte aucun tour de la boucle.
+
+Une frame n'est dessinée que si elle diffère de celle de l'écran : [sdl.Run] garde les commandes de la dernière frame
+dessinée et compare les nouvelles avec elles, par valeur. Un tick qui ne fait que compter le temps, une vérification qui
+tourne, la souris qui bouge sur le texte ou une touche qui ne change rien coûtent la fabrication de la frame, pas son dessin,
+ni l'attente du rafraîchissement de l'écran. Un tour qui veut un tick à chaque tour mais n'a rien dessiné attend dans SDL
+qu'un événement arrive, au plus 16 millisecondes, [sdl.FrameMs], le temps d'une frame à 60 par seconde, si bien que la
+boucle ne tourne jamais à vide : avant, chaque tour dessinait une frame, et pendant qu'une vérification tournait, Cemacs
+dessinait des frames aussi vite qu'il pouvait, pour rien. Un événement sur la fenêtre elle-même, comme une partie découverte
+ou une nouvelle taille, dessine toujours, comme le tour qui suit un [sdl.ShowImage] qui a changé les pixels d'une image, ce
+que ses commandes ne montrent pas. GNU Emacs va plus loin sur la même idée : son redisplay (le réaffichage) compare les
+lignes de glyphes qu'il montrerait avec celles de l'écran, et n'écrit que les lignes qui diffèrent ; Cemacs compare la frame
+entière, et la dessine toute ou pas du tout.
 
 Un éditeur immobile ne dessine rien, et se réveille environ quatre fois par seconde. Pendant qu'il dort, le processus est
 bloqué dans le système : il attend sur la connexion à l'affichage, un file descriptor (le numéro par lequel un programme
@@ -401,10 +418,10 @@ ou X11) y écrive un événement, comme GNU Emacs, Vim et Neovim attendent dans 
 événement le réveille tout de suite : une touche est donc lue environ 0,7 ms après avoir été envoyée, voir
 [Vitesse](performance.md#au-repos). La borne de 250 ms est pour les fibers de Cesia, qui ne peuvent pas réveiller SDL :
 pendant que l'éditeur dort dans SDL, aucune fiber ne tourne, et Cesia n'a aucun moyen de dire quand la suivante doit tourner.
-Les fibers de Cemacs lui-même, une vérification et la sortie d'un programme, tournent pendant que l'état demande des frames :
+Les fibers de Cemacs lui-même, une vérification et la sortie d'un programme, tournent pendant que l'état demande des ticks :
 la borne ne retarde donc que ce que rien n'attend, un rechargement sous `--watch` que personne ne regarde encore, une fiber
-d'une app qui ne demande pas de frames. Le dummy driver de SDL, qu'emploient les tests, ne peut pas attendre un événement :
-là, SDL en cherche un lui-même toutes les millisecondes. L'état demande des frames pendant qu'une prefix key attend que la
+d'une app qui ne demande pas de ticks. Le dummy driver de SDL, qu'emploient les tests, ne peut pas attendre un événement :
+là, SDL en cherche un lui-même toutes les millisecondes. L'état demande des ticks pendant qu'une prefix key attend que la
 bande des hints s'ouvre, ce qui demande de compter le temps ; pendant qu'une vérification tourne ou qu'un buffer est à
 vérifier ; pendant qu'un programme tourne, dont la sortie arrive à chaque tour ; et pendant qu'un pane montre des couleurs
 devinées, dont chaque tick lit un peu plus.

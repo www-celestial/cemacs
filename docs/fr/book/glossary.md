@@ -221,7 +221,7 @@ bande des hints la montre comme `+files`, comme le font les leader keys de Doom 
 
 ## Hook
 
-Une fonction qu'une app donne au core, qui l'appelle à un moment donné : Cemacs a `Idle`, `Saved` et `Moving`. Emacs en a
+Une fonction qu'une app donne au core, qui l'appelle à un moment donné : Cemacs a `Idle`, `Saved`, `Moving` et `Wake`. Emacs en a
 beaucoup, sous le même nom. Le `Start` de la config en est proche : il tourne une fois, après l'ouverture des fichiers donnés
 au démarrage, comme Emacs fait tourner son `emacs-startup-hook` après les init files et la ligne de commande. Voir
 [Modifier Cemacs](customising.md#les-hooks).

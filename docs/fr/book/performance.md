@@ -892,8 +892,10 @@ entre-temps. La fenêtre Wayland était une vraie fenêtre, du driver Wayland de
 rien sur un écran : `mutter --headless --wayland --no-x11 --virtual-monitor 1280x720`, le compositor de GNOME, dans un
 session bus à lui, `dbus-run-session`. Le dummy driver de SDL ne peut pas attendre un événement : SDL en cherche donc un
 chaque milliseconde, là, en C ; les tests l'emploient, une personne jamais. Les autres dorment jusqu'à ce que le système les
-réveille avec un événement, et ne coûtent rien pendant que vous lisez. Cemacs dessine une frame à chaque tour pendant qu'un
-programme tourne, qu'une vérification tourne ou est à faire, ou qu'une prefix key attend sa bande des hints.
+réveille avec un événement, et ne coûtent rien pendant que vous lisez. Pendant que quelque chose attend, une vérification à
+faire ou qui tourne, une prefix key et sa bande des hints, *scratch* à garder, Cemacs dort aussi, jusqu'au tick dont l'attente
+a besoin, et ne dessine une frame que quand ce que montre l'écran a changé : voir [Après le départ](#après-le-départ). Un
+programme qui tourne et écrit reçoit un tick à chaque tour.
 
 D'une touche à l'éditeur, dans cette fenêtre Wayland, $n = 120$ touches, 40 dans chacune de 3 exécutions, une touche toutes
 les 0,25 à 0,5 secondes :
