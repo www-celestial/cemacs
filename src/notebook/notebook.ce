@@ -61,7 +61,7 @@ defn runOf(b)
 end
 
 (** Does the text of a buffer have a cell marker? A file of cells is a file of Cesia with one, or *scratch* with one. *)
-IsCells(b) = runsCesia(b) and value.Len(nb.Parse(rope.Text(b.Rope))) > 1
+IsCells(b) = runsCesia(b) and value.IsSome(rope.Find("%%", 0, b.Rope)) and value.Len(nb.Parse(rope.Text(b.Rope))) > 1
 
 (** Can a buffer have a session: is it of Cesia, a file or a text kept as *scratch* is? *)
 runsCesia(b) = not lists.IsList(b) and indent.IsCesia(b)
@@ -5619,6 +5619,23 @@ end
 (** The seconds with no key after which the text of a buffer rests, and its cells are read again: see rested. *)
 RestDelay() = 0.5
 
+defn unread(state)
+  (** The state with its current buffer read as one with no cell, when it was never read, has no run and no line of it can start a cell: no %% is in
+      its text, which a marker of a cell needs. Read so after each event, such a buffer, as *scratch* is, or a file just opened, asks for no tick to
+      have its cells read: the editor starts, draws and sleeps with no tick. A file with a %% is read at the tick, as the rest of a text is. *)
+  k = state.Current
+  if k > value.Len(state.Buffers)
+    return state
+  end
+  b = state.Buffers[k]
+  if dict.Has("CellsSeen", b) or not runsCesia(b) or value.IsSome(runOf(b)) or value.IsSome(rope.Find("%%", 0, b.Rope))
+    return state
+  end
+  s = state
+  s.Buffers[k].CellsSeen = b.Version
+  s
+end
+
 defn Wake(state)
   (** The seconds until the current buffer rests, when its cells are to be read again: at once for one never read, the rest of RestDelay() for one
       whose text changed since, missing for one read in this version or that is no file of Cesia. The tick then is the one the cells need. *)
@@ -5688,9 +5705,9 @@ end
 
 defn Hooked(config)
   (** A config with the hooks of the cells over those it has, as the check's: at each tick, its Idle then the cells'; it moves while either needs, and
-      wakes at the earlier of the two; before a
-      buffer closes, its session ends; after each event, its Settle then the cells', which keep the fold of each file shown as an app; at the start, its
-      Start then the cells', which show the files of cells as apps with --app, one of its Options. *)
+      wakes at the earlier of the two; before a buffer closes, its session ends; after each event, its Settle then the cells', which keep the fold of
+      each file shown as an app and read a buffer with no %% as one with no cell, see unread; at the start, its Start then the cells', which show the
+      files of cells as apps with --app, one of its Options. *)
   c = config
   idle = dict.GetOr("Idle", s -> s, config)
   saved = dict.GetOr("Saved", s -> s, config)
@@ -5705,7 +5722,7 @@ defn Hooked(config)
   c.Moving = s -> moving(s) or Moving(s)
   c.Wake = s -> commands.Earliest(wake(s), Wake(s))
   c.Closing = (k, s) -> closing(k, Closing(k, s))
-  c.Settle = s -> appsKept(settle(s))
+  c.Settle = s -> unread(appsKept(settle(s)))
   c.Start = s -> appStarted(start(s))
   c.Options = () -> list.Unique(list.Append("--app", options()))
   c
