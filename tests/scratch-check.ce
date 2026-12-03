@@ -56,16 +56,17 @@ end
 start = begun("")
 check(not sys.Exists(kept), "nothing is written at the start")
 idle = config().Idle
-check(not config().Moving(start), "a *scratch* that nothing changed waits for nothing")
+check(value.IsMissing(config().Wake(start)), "a *scratch* that nothing changed waits for nothing")
 typed = press.Press(["x = 1"], start)
-check(config().Moving(typed), "a change waits to be kept")
+check(config().Wake(typed) == scratch.KeepDelay(), "a change asks for a tick once it rests: $(config().Wake(typed))")
 typed.Still = 0.5
+check(config().Wake(typed) == scratch.KeepDelay() - 0.5, "the rest so far counts: $(config().Wake(typed))")
 _ = idle(typed)
 check(not sys.Exists(kept), "not before a rest of a second")
 typed.Still = 1.0
 rested = idle(typed)
 check(result.UnwrapOr("", sys.Read(kept)) == rope.Text(typed.Buffers[1].Rope), "the text is kept once it rests")
-check(not config().Moving(rested), "then nothing waits")
+check(value.IsMissing(config().Wake(rested)), "then nothing waits")
 mode = result.Unwrap(sys.Stat(data))
 check(math.BitAnd(mode["Mode"], 63) == 0, "the folder of the kept text is the person's alone: $(mode["Mode"])")
 check(value.Equal(result.Unwrap(sys.List(data)), ["scratch.ce"]), "no new file is left beside it: $(result.Unwrap(sys.List(data)))")
