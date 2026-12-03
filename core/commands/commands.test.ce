@@ -835,6 +835,11 @@ isWakeAtTheHintDelay() = near(commands.Wake(press.Press(["C-c"], stateOf(""))), 
 isWakeNeverWhenStill() = value.IsMissing(commands.Wake(stateOf(""))) and value.IsMissing(commands.Wake(ticked(6, 0.1, press.Press(["C-c"], stateOf("")))))
 isEarliest() = value.IsMissing(commands.Earliest(missing, missing)) and commands.Earliest(missing, 0.5) == 0.5 and commands.Earliest(0.2, missing) == 0.2 and
   commands.Earliest(0.7, 0.2) == 0.2
+(** Each hook a config lacks does nothing, and the others run: a config with an Idle and a Wake alone, no Saved and no Moving, as emacs.Config with the
+    hooks of *scratch* over it, has its Idle at a tick and its Wake read. *)
+idleWake() = dict.Merge(testConfig(), {Idle: st -> dict.Put("Idled", true, st), Wake: st -> 0.25})
+isHookAlone() = (s -> dict.GetOr("Idled", false, commands.Update({Kind: "tick", Seconds: 0.1}, s)) and near(commands.Wake(s), 0.25) and
+  not dict.Has("Saved", idleWake()) and not dict.Has("Moving", idleWake()))(dict.Put("Config", idleWake, stateOf("")))
 
 (* ---- Running a program, without one: the commands that need it say so; the breakpoints stay in the state. *)
 

@@ -1402,13 +1402,13 @@ PollSeconds() = 1.0 / 60.0
 
 defn hooks(state)
   (** What an app adds to the config to hear of time and saves, as src/check does: Idle(state) at each tick, Saved(state) after a save, Moving(state),
-      whether it needs a tick at every pass, and Wake(state), the seconds until its next tick, 0 for at once, or missing. A config without them has hooks
-      that do nothing, and one with Moving but no Wake, made before it, waits for nothing. *)
+      whether it needs a tick at every pass, and Wake(state), the seconds until its next tick, 0 for at once, or missing. Each one a config lacks does
+      nothing: a config with Idle and Wake alone, as the hooks of *scratch* make over emacs.Config, has them run, and one with Moving but no Wake, made
+      before it, waits for nothing.
+
+        hooks({Config: () -> {Wake: s -> 0.5}}).Wake(missing) --> 0.5 *)
   c = config(state)
-  match c
-    {Idle: idle, Saved: done, Moving: moving} -> {Idle: idle, Saved: done, Moving: moving, Wake: dict.GetOr("Wake", s -> missing, c)}
-    else -> {Idle: s -> s, Saved: s -> s, Moving: s -> false, Wake: s -> missing}
-  end
+  {Idle: dict.GetOr("Idle", s -> s, c), Saved: dict.GetOr("Saved", s -> s, c), Moving: dict.GetOr("Moving", s -> false, c), Wake: dict.GetOr("Wake", s -> missing, c)}
 end
 
 defn Still(state)
