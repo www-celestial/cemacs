@@ -34,10 +34,15 @@ end
     320 MB and a core for over 12 s, for marks no one reads in a file that size. A function: a variable added under --watch is read before it has a value. *)
 CheckLimit() = 1000000
 
-(** Has a Cesia buffer changed since its last check?
+(** Has a Cesia buffer changed since its last check? A text that an app keeps with no file of its own, as *scratch*, is due once it changes, or once a
+    file is saved, not as it opens: what it was kept with was checked as it was typed, and a new *scratch* is a line of the day that its tests check, so
+    a start with *scratch* runs no check.
 
       IsDue(text.Of("", "a.ce")) --> true *)
-IsDue(b) = IsCesia(b) and checkedOf(b) != b.Version
+IsDue(b) = IsCesia(b) and checkedOf(b) != b.Version and not asKept(b)
+
+(** Is a buffer a text kept with no file of its own, as it opened: never checked, nor changed, nor made due by a save? *)
+asKept(b) = value.IsMissing(b.Path) and value.IsSome(text.KeptOf(b)) and not dict.Has("Checked", b) and b.Version == b.Saved
 
 defn Running(state)
   (** The check that runs, {Path, Version, Channel}, or missing: a state from before this field has none. *)

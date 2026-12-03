@@ -50,6 +50,17 @@ defn withRunning(s)
 end
 isWaitingBeforeTheDelay() = value.IsMissing(check.Running(check.Idle(0.5, stateOf("x"))))
 isDueMoves() = check.Moving(stateOf("x")) and not check.Moving(view.Start([text.Of("x", "a.txt")], look, cell, 800, 600))
+defn keptText()
+  (** A text kept with no file of its own, as *scratch* is kept in the folder of the person's data. *)
+  b = text.Of("x = 1\n", missing)
+  b.Kept = "/d/scratch.ce"
+  b
+end
+
+isKeptNotDueAsItOpens() = not check.IsDue(keptText()) and check.IsDue(text.Of("x = 1\n", "a.ce"))
+isKeptDueOnceChanged() = check.IsDue(text.InsertWords("y", keptText()))
+isKeptDueAfterASave() = (s -> check.IsDue(check.Saved(s).Buffers[1]))(view.Start([keptText()], look, cell, 800, 600))
+isKeptStartChecksNothing() = (s -> value.IsMissing(check.Wake(0.5, s)) and not check.Moving(s))(view.Start([keptText()], look, cell, 800, 600))
 isSavedMakesDue() = check.IsDue(check.Saved(ended("x", result.Ok({Code: 0, Out: "", Err: ""}))).Buffers[1])
 isHooked() = value.IsFunction(check.Hooked(emacs.Config(emacs.Keys)).Idle) and value.IsFunction(check.Hooked(emacs.Config(emacs.Keys)).Saved)
 
