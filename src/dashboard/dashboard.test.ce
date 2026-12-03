@@ -180,6 +180,10 @@ isRecentAtTick() = (a -> (b -> not str.Contains("The files you open", wordsOf(a)
 (** The rows are made once for the page: an event that changes neither the pane nor the time keeps them. *)
 isRowsKept() = value.Equal(lists.Of(here(started())).Rows, lists.Of(here(ticked(played(["down", "up"])))).Rows)
 isTimingMoves() = Moving(dict.Put("Launched", 1.0, dict.Put("Dashboard", dict.Put("Timing", true, Blank()), started()))) and not Moving(started())
+(** The tick it asks for: at once to complete the screen after the first frame, the rest of the keep delay while noted files wait, none else. *)
+isWakeAsNeeded() = (due -> Wake(startedUnchecked(moved())) == 0.0 and value.IsMissing(Wake(started())) and value.IsMissing(Wake(noted(["/p/a.ce"]))) and
+  Wake(due) == list.Max(0.0, scratch.KeepDelay() - commands.Still(due)))(dict.Put("Dashboard", dict.Put("Path", "/d/recent.txt", Of(noted(["/p/a.ce"]))),
+  noted(["/p/a.ce"])))
 
 (* ---- The setting *)
 

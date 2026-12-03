@@ -520,9 +520,20 @@ end
 (** Do noted files wait to be written? *)
 due(d) = value.Len(d.Fresh) > 0 and value.IsSome(d.Path)
 
+defn Wake(state)
+  (** The seconds until the start screen needs a tick, which sdl.Run reads through commands.Wake: at once after the first frame, to tell the time of the
+      start and to complete the screen, see checked; the rest of scratch.KeepDelay() with no key while noted files wait to be written; else missing, and
+      the editor sleeps. *)
+  d = Of(state)
+  page = dict.GetOr("Page", {}, dict.GetOr("List", {}, state.Buffers[state.Current]))
+  if (d.Timing and value.IsMissing(d.Took) and value.IsSome(launchedOf(state))) or not dict.GetOr("Checked", true, page)
+    return 0.0
+  end
+  if due(d) list.Max(0.0, scratch.KeepDelay() - commands.Still(state)) else missing end
+end
+
 (** Does the start screen wait for a tick: to tell the time of the start, after the first frame, to look at its keys, or to write the recent files? *)
-Moving(state) = (d -> (d.Timing and value.IsMissing(d.Took) and value.IsSome(launchedOf(state))) or due(d) or not dict.GetOr("Checked", true,
-  dict.GetOr("Page", {}, dict.GetOr("List", {}, state.Buffers[state.Current]))))(Of(state))
+Moving(state) = value.IsSome(Wake(state))
 
 defn kept(state)
   (** The state with the recent files written, merged with what another Cemacs wrote meanwhile, the projects of the new ones found; a failure is said, and
@@ -573,17 +584,18 @@ end
 
 defn Hooked(config)
   (** A config with the start screen over what it has: its Start shows it after the Start before, as *scratch* is made there; its Idle, its Settle and its
-      End keep the recent files, after or before those of the config; it moves while either needs; a click of its mouse runs a line of the screen. *)
+      End keep the recent files, after or before those of the config; its Wake is the earlier of the config's and its own; a click of its mouse runs a
+      line of the screen. *)
   c = config
   start = dict.GetOr("Start", s -> s, config)
   idle = dict.GetOr("Idle", s -> s, config)
-  moving = dict.GetOr("Moving", s -> false, config)
+  wake = dict.GetOr("Wake", s -> missing, config)
   settle = dict.GetOr("Settle", s -> s, config)
   ending = dict.GetOr("End", s -> s, config)
   mouse = dict.GetOr("MouseKeys", () -> dict.Dict(), config)
   c.Start = s -> Started(start(s))
   c.Idle = s -> Idle(idle(s))
-  c.Moving = s -> moving(s) or Moving(s)
+  c.Wake = s -> commands.Earliest(wake(s), Wake(s))
   c.Settle = s -> fitted(Noticed(settle(s)))
   c.End = s -> ending(End(s))
   c.MouseKeys = () -> withClick(mouse())

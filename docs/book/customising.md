@@ -437,8 +437,8 @@ An app that needs to hear of time, or of saves, as the check does, goes through 
 | `Wake(state)` | at each pass of the loop: the seconds until the app needs its next tick, 0 for at once, or `missing` for none; the editor sleeps until the earliest, as the check does for its delay, so a wait costs nothing |
 | `Settle(state)` | after each event, before the screen follows: what an app derives from the buffers, made right before the frame, as the cells make again the fold of a file shown as an app |
 
-[check.Hooked] sets `Idle`, `Saved` and `Wake`, [notebook.Hooked] `Moving` and `Settle` too, and [dashboard.Hooked] `Idle`, `Saved`,
-`Wake` and `Settle`, to keep the recent files and to tell the time of the start. A config without them has hooks that do
+[check.Hooked] sets `Idle`, `Saved` and `Wake`, [notebook.Hooked] `Moving` and `Settle` too, and [dashboard.Hooked] `Idle`, `Wake`
+and `Settle`, to keep the recent files and to tell the time of the start. A config without them has hooks that do
 nothing. To add your own beside those of the check,
 wrap them, so that both run:
 

@@ -423,7 +423,7 @@ les hooks de la config (des fonctions que le core appelle à des moments donnés
 | `Settle(state)` | après chaque événement, avant que l'écran suive : ce qu'une app tire des buffers, remis juste avant la frame, comme les cells refont le fold (le repli) d'un fichier montré comme une app |
 
 [check.Hooked] pose `Idle`, `Saved` et `Wake`, [notebook.Hooked] `Moving` et `Settle` aussi, et [dashboard.Hooked] `Idle`,
-`Saved`, `Wake` et `Settle`, pour garder les fichiers récents et donner le temps du démarrage. Une config sans eux a des
+`Wake` et `Settle`, pour garder les fichiers récents et donner le temps du démarrage. Une config sans eux a des
 hooks qui ne font rien. Pour ajouter les vôtres à côté de ceux de la
 vérification, enveloppez-les, pour que les deux tournent :
 
