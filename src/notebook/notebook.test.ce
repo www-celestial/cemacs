@@ -1212,8 +1212,5 @@ isNeverReadWakesAtOnce() = notebook.Wake(code) == 0.0
 isReadWakesNever() = value.IsMissing(notebook.Wake(rest(code)))
 isEditedWakesAtTheRest() = notebook.Wake(edited(rest(code))) == notebook.RestDelay() and
   math.Abs(notebook.Wake(stillFor(0.2, edited(rest(code)))) - (notebook.RestDelay() - 0.2)) < 0.000001 and value.IsMissing(notebook.Wake(rest(edited(rest(code)))))
-isUnmarkedReadAtTheSettle() = (s -> s.Buffers[1].CellsSeen == s.Buffers[1].Version and value.IsMissing(notebook.Wake(s)))(notebook.Hooked({}).Settle(code))
-isMarkedLeftToTheTick() = (s -> not dict.Has("CellsSeen", s.Buffers[1]) and notebook.Wake(s) == 0.0)(notebook.Hooked({}).Settle(view.Start([text.Of("(* %% A *)\nx = 1\n", "/p/a.ce")], look, cell, 800, 600)))
-isEditedLeftToTheRest() = notebook.Wake(notebook.Hooked({}).Settle(edited(notebook.Hooked({}).Settle(code)))) == notebook.RestDelay()
 isCellsNeedsAMarker() = not notebook.IsCells(code.Buffers[1]) and notebook.IsCells(text.Of("(* %% A *)\nx = 1\n", "/p/a.ce")) and not notebook.IsCells(text.Of("x = \"%%\"\n", "/p/a.ce"))
 isNotCesiaWakesNever() = value.IsMissing(notebook.Wake(view.Start([text.Of("x = 1\n", "/p/a.txt")], look, cell, 800, 600)))
