@@ -100,9 +100,11 @@ defn named(bindings, more)
       found = dict.Put(name, {Full: name, Name: name, Text: if value.IsMissing(d) "" else d.Text end, Run: more[name], Keys: []}, found)
     end
   end
-  dict.Dict([{Key: full, Value: (c -> dict.Put("Keys", list.SortBy(k -> value.Len(str.Split(" ", k)) * 1000 + value.Len(k), c.Keys), c))(found[full])}
-    for full in dict.Keys(found)])
+  dict.Dict([{Key: full, Value: keysSorted(found[full])} for full in dict.Keys(found)])
 end
+
+(** A command of named with its keys in order: the one of fewest chords first, then the shortest. *)
+keysSorted(c) = dict.Put("Keys", list.SortBy(k -> value.Len(str.Split(" ", k)) * 1000 + value.Len(k), c.Keys), c)
 
 defn ShownNames(found)
   (** The name that M-x shows for each command of named, by its full name: the one without its package, Save, unless two commands have it, which keep
