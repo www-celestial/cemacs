@@ -16,8 +16,10 @@ trap 'rm -f "$output"; rm -rf "$XDG_DATA_HOME"' EXIT
 # So that line is the proof: it says that the window opened and that main ran to its end, where a program that hangs before any window, or that panics
 # later than the half second, is only killed, in silence. Nothing else may be printed but the command of the task. KILL comes after TERM for a program
 # that no longer answers.
-started() {
-  SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 0.5 "$@" > "$output" 2>&1
+started_for() {
+  local seconds=$1
+  shift
+  SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 "$seconds" "$@" > "$output" 2>&1
   local status=$?
   if [ "$status" -ne 124 ] || ! grep -qxF 'Ok(missing)' "$output" || grep -qv -e '^> ' -e '^Ok(missing)$' -e '^$' "$output"; then
     printf 'FAILED: %s\nexit %s\n' "$*" "$status"
@@ -25,9 +27,12 @@ started() {
     exit 1
   fi
 }
+started() { started_for 0.5 "$@"; }
 
 started cesia do dev
 started bin/cemacs
+# With no input, Cemacs stays open until it is asked to end: still there after three seconds, then ended by TERM as by the person.
+started_for 3 bin/cemacs
 started bin/cemacs src/cemacs.ce core/text/text.ce
 
 # An option that no app takes stops Cemacs before its window opens: one line on the standard error, the exit code 2, nothing else.
@@ -38,17 +43,12 @@ if [ "$status" -ne 2 ] || [ "$(cat "$output")" != "cemacs: unknown option --x (k
   head -c 2000 "$output"
   exit 1
 fi
-# --app opens a file of cells as an app and runs its cells, silent. Its session is a process that Cemacs started, and Cesia then ends a program at the
-# first TERM, as it would without a handler, where SDL would make it a quit event: so the proof is a second of silence, then the end by the timeout.
+# --app opens a file of cells as an app and runs its cells, silent. Its session is a process that Cemacs started at once, with sys.Run, which puts
+# Cesia's handler on the stop signals over SDL's: Cesia hands TERM to SDL, which makes it a quit event, so the editor still ends as the person would
+# end it, and prints its Ok, where it ended at once, exit 143, with nothing saved.
 cells="$(mktemp -d)"
 printf '(* %%%% One *)\n1 + 1\n' > "$cells/one.ce"
-SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 1 bin/cemacs --app "$cells/one.ce" > "$output" 2>&1
-status=$?
-if [ "$status" -ne 124 ] || grep -qv -e '^Ok(missing)$' -e '^$' "$output"; then
-  printf 'FAILED: bin/cemacs --app\nexit %s\n' "$status"
-  head -c 2000 "$output"
-  exit 1
-fi
+started_for 1 bin/cemacs --app "$cells/one.ce"
 rm -rf "$cells"
 # -- ends the options, so a file may start with --.
 started bin/cemacs -- core/text/text.ce
