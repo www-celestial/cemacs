@@ -430,6 +430,16 @@ draws nothing until the next event, and sleeps until it comes. To wait for a tim
 [commands.Earliest], as `Moving` joins with `or`. A fiber runs only while the editor doesn't sleep in SDL, so with nothing
 asked it runs only every 250 milliseconds, the longest the editor sleeps.
 
+A hook reads the settings it needs when it runs, with [commands.Setting], not from the config its app's `Hooked` got:
+`Changed` in `user/` comes after every app, so only the config of the state holds its changes. The check reads its delay so:
+
+```cesia
+use core/commands
+
+commands.Setting("CheckDelay", () -> 0.5, {Config: () -> {CheckDelay: () -> 2.0}}) --> 2.0
+commands.Setting("CheckDelay", () -> 0.5, {}) --> 0.5
+```
+
 ## Reloading Cemacs while it runs
 
 `cesia do dev`, from the folder of Cemacs, runs it under `--watch`: at each save of one of its files, those of `user/` too,

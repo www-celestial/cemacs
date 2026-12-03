@@ -53,6 +53,24 @@ end
    shell only. *)
 isAskingWakesToLook() = ide.Wake(asking(stateOf("x", "/p/a.ce"))) == commands.PollSeconds() and ide.Moving(asking(stateOf("x", "/p/a.ce")))
 isAnswerEndsTheWake() = value.IsMissing(ide.Wake(answered(lookup, "{}", stateOf("x", "/p/a.ce")))) and value.IsMissing(ide.Wake(stateOf("x", "/p/a.ce")))
+(* The CheckDelay of user/, which src/cemacs.ce sets over the config that ide.Hooked got, counts: the signature waits for it. *)
+defn userChanged(seconds)
+  c = ide.Hooked(emacs.Config(() -> dict.Merge(emacs.Keys(), ide.Keys())))
+  c.CheckDelay = () -> seconds
+  c
+end
+defn stillInACall(seconds)
+  (** A state in a call, still for a second, whose config has the CheckDelay of user/ set to seconds. *)
+  s = stateOf("x = Total(", "/p/a.ce")
+  s.Buffers[1] = text.Place(1, 10, s.Buffers[1])
+  s.Config = () -> userChanged(seconds)
+  s.Still = 1.0
+  s
+end
+signedOf(s) = dict.GetOr("Signed", missing, s)
+(* Still for a second in a call, the signature waits for the 9 seconds of user/: with the half second of the default, read before the fix, it was asked,
+   which starts tools/names.ce; tests/ide-check.ce asks it so, with the real program. *)
+isUserCheckDelayCounts() = value.IsMissing(signedOf(userChanged(9.0).Idle(stillInACall(9.0))))
 isHookedAsksNoTickToWait() = not stateOf("x", "/p/a.ce").Config().Moving(asking(stateOf("x", "/p/a.ce"))) and
   stateOf("x", "/p/a.ce").Config().Wake(asking(stateOf("x", "/p/a.ce"))) == commands.PollSeconds()
 

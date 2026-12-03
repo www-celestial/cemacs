@@ -168,14 +168,15 @@ end
 
 defn Hooked(config)
   (** A config with the hooks of the check, which the core calls: Idle, after the CheckDelay of the config, Saved and Wake, over the Moving and the Wake
-      it has. *)
+      it has. The CheckDelay is read at each tick from the config the editor runs on, so that one set in user/ counts. *)
   c = config
   moving = dict.GetOr("Moving", s -> false, config)
   wake = dict.GetOr("Wake", s -> missing, config)
-  c.Idle = s -> Idle(config.CheckDelay(), s)
+  delay = s -> commands.Setting("CheckDelay", config.CheckDelay, s)
+  c.Idle = s -> Idle(delay(s), s)
   c.Saved = Saved
   c.Moving = moving
-  c.Wake = s -> commands.Earliest(wake(s), Wake(config.CheckDelay(), s))
+  c.Wake = s -> commands.Earliest(wake(s), Wake(delay(s), s))
   c
 end
 

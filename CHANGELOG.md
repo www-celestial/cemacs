@@ -178,6 +178,9 @@ Measured on the same machine as the rest, in the book's chapter on performance:
 
 ### Fixes
 
+- A `CheckDelay` set in `user/` counts: the check and the signature of a call waited for the half second of the default,
+  as their hooks read the setting from the config before the changes of `user/`. An app reads a setting at the time it
+  needs it with `commands.Setting`, which `DeleteToTrash` uses too.
 - A 3D surface stays drawn while the screen moves: when another graph's shape took its place in the frame, the surface
   came back drawn with that shape's count of points and colours, and showed nothing.
 - The ▶ of an animation takes the press of the mouse where it is drawn, and a 3D graph the drag that turns it, when the

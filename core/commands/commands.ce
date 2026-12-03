@@ -1104,6 +1104,15 @@ defn ScrollMargin(state)
   end
 end
 
+defn Setting(name, otherwise, state)
+  (** A setting of the config the editor runs on, the value its function named name gives, or that of otherwise, a function, for a config without it. An
+      app reads its settings here, at the time it needs them, so that the changes of user/, which src/cemacs.ce makes over the config that the Hooked of
+      the app got, count.
+
+        Setting("CheckDelay", () -> 0.5, {}) --> 0.5 *)
+  dict.GetOr(name, otherwise, config(state))()
+end
+
 (** The config of a state that has none: no key, so that nothing runs that nobody bound, and plain settings. *)
 unconfigured() = {Keys: () -> dict.Dict(), PromptKeys: () -> dict.Dict(), MouseKeys: () -> dict.Dict(), PromptMouseKeys: () -> dict.Dict(), ListKeys: () -> dict.Dict(),
   CompleteKeys: () -> dict.Dict(), TabText: () -> "  ",

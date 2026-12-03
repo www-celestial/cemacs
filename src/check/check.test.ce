@@ -91,3 +91,18 @@ end
 isBigNotChecked() = value.IsMissing(check.Running(bigChecked())) and not check.IsDue(bigChecked().Buffers[1]) and not check.Moving(bigChecked()) and value.Len(marksOf(bigChecked())) == 0
 isBigSaidInMode() = "not checked: over 1 MB" in list.Map(c -> c.Text, list.Filter(c -> c.Kind == "text", view.View(bigChecked())))
 isLimitChecked() = not value.IsMissing(check.Running(check.Idle(0.0, view.Start([text.Of(atLimit, "a.ce")], look, cell, 800, 600))))
+
+(* The CheckDelay of user/, which src/cemacs.ce sets over the config that check.Hooked got, counts: the hooks read it from the config the editor runs
+   on, at each tick. *)
+defn userChanged(seconds)
+  c = check.Hooked(emacs.Config(emacs.Keys))
+  c.CheckDelay = () -> seconds
+  c
+end
+defn configuredBy(seconds, s)
+  out = s
+  out.Config = () -> userChanged(seconds)
+  out
+end
+isUserCheckDelayCounts() = near(userChanged(2.0).Wake(configuredBy(2.0, stateOf("x"))), 2.0) and
+  value.IsMissing(check.Running(userChanged(2.0).Idle(stillFor(1.0, configuredBy(2.0, stateOf("x"))))))

@@ -783,13 +783,14 @@ Moving(state) = not value.IsMissing(asking(state)) or namesWait(state) or shellM
 Wake(state) = if not value.IsMissing(asking(state)) or namesWait(state) commands.PollSeconds() else missing end
 
 defn Hooked(config)
-  (** A config with the hooks of the questions over those it has: at each tick, its Idle then this one's, after its CheckDelay; it moves while either
-      needs, and wakes at the earlier of the two; and Format, which saves a file of Cesia as cesia fmt writes it. *)
+  (** A config with the hooks of the questions over those it has: at each tick, its Idle then this one's, after the CheckDelay of the config the editor
+      runs on, so that one set in user/ counts; it moves while either needs, and wakes at the earlier of the two; and Format, which saves a file of
+      Cesia as cesia fmt writes it. *)
   c = config
   idle = dict.GetOr("Idle", s -> s, config)
   moving = dict.GetOr("Moving", s -> false, config)
   wake = dict.GetOr("Wake", s -> missing, config)
-  c.Idle = s -> Idle(config.CheckDelay(), idle(s))
+  c.Idle = s -> Idle(commands.Setting("CheckDelay", config.CheckDelay, s), idle(s))
   c.Saved = dict.GetOr("Saved", s -> s, config)
   c.Moving = s -> moving(s) or shellMoving(s)
   c.Wake = s -> commands.Earliest(wake(s), Wake(s))
