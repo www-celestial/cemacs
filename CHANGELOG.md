@@ -41,6 +41,9 @@ what a key can lead to, so no key has to be learnt before the start.
   pane; `/` filters as letters did, and each program runs with the permission to run it alone.
 - In the manager of folders, `backspace` goes to the folder above again, as it did before the keys of Dired, a row marked or
   not, and the line under the panes says how to leave: `backspace: folder above, q: close, ?: keys`.
+- `M-x` lists every command by its name, those of the keys and those of the config's `Commands`, which have none, each
+  with its keys and the first line of its documentation; typing filters the names by fzy's score, Enter runs the one under
+  the cursor in the buffer it came from, and the commands it ran come first the next time.
 - Incremental search, `C-s` and `C-r` as in Emacs; a list's filter matches its words apart, in any order, ranked by fzy's
   score as Vim and Neovim do; `C-x p f` lists the files of the project's Git repository and `C-x p g` searches its lines.
 - In a file of Cesia, Enter, or `C-j` as in Emacs, starts the new line where `cesia fmt` puts it, Tab puts a line at its place or completes the

@@ -40,3 +40,39 @@ isEveryGroupHasHelp() = dict.Has("C-c f ?", help.WithHelp(emacs.Keys())) and dic
 listedGroup() = updated(question, press.Press(["C-c", "f"], twoFiles()))   (** C-c f then ?. *)
 isGroupListNamed() = view.BufferName(here(listedGroup())) == "C-c f ?"
 isGroupListHasItsKeys() = str.Contains("C-c f s", wordsOf(listedGroup())) and str.Contains("Save", wordsOf(listedGroup())) and not str.Contains("C-c w", wordsOf(listedGroup()))
+
+(* ---- M-x *)
+
+(** The Emacs keys with help and M-x, as src/cemacs.ce gives them, and more as the Commands of the config. *)
+byNameConfig(more) = dict.Put("Commands", () -> more, emacs.Config(() -> help.WithHelp(dict.Merge(emacs.Keys(), help.Keys()))))
+defn byName(more)
+  (** Two files, the first one current, with M-x. *)
+  s = view.Start([text.Of("a", "/p/x.ce"), text.Of("b", "/p/y.ce")], look, cell, 800, 600)
+  s.Config = () -> byNameConfig(more)
+  s
+end
+listedByName() = press.Press(["M-x"], byName(dict.Dict()))
+(** The lines of the list that start with a name, as M-x shows it padded. *)
+linesOf(name, state) = [l for l in str.Split("\n", wordsOf(state)) if l == name or str.StartsWith("$name ", l)]
+
+isByNameListed() = view.BufferName(here(listedByName())) == "M-x" and value.Len(linesOf("NextBuffer", listedByName())) == 1 and
+  str.Contains("C-x b", linesOf("NextBuffer", listedByName())[1])
+(** A command bound to two keys is one row, with both keys, the shortest first. *)
+isByNameOnce() = (rows -> value.Len(rows) == 1 and str.Contains("C-x C-s, C-c f s", rows[1]))(linesOf("Save", listedByName()))
+(** Groups and the ? of each prefix key are not commands to list; ByName, which M-x runs, is one. *)
+isByNameNoGroups() = value.Len(linesOf("files", listedByName())) == 0 and value.Len(linesOf("ShowKeys", listedByName())) == 0 and
+  value.Len(linesOf("ByName", listedByName())) == 1
+(** Typed, the filter keeps the best name first, and Enter runs it in the buffer M-x came from. *)
+isByNameRuns() = press.Press(["M-x", "nextbuffer", "enter"], byName(dict.Dict())).Current == 2
+(** The filter reads the names alone, not the keys: no name holds a dash. *)
+isByNameFilterNames() = value.Len(linesOf("NextBuffer", press.Press(["M-x", "c-x"], byName(dict.Dict())))) == 0 and
+  value.Len(linesOf("NextBuffer", press.Press(["M-x", "nxtbuf"], byName(dict.Dict())))) == 1
+(** The command run by M-x comes first the next time, and only once. *)
+isByNameRecentFirst() = (s -> str.StartsWith("NextBuffer ", str.Split("\n", wordsOf(press.Press(["M-x"], s)))[1]) and
+  value.Len(linesOf("NextBuffer", press.Press(["M-x"], s))) == 1)(press.Press(["M-x", "nextbuffer", "enter"], byName(dict.Dict())))
+(** A command of the Commands of the config, which has no key, is listed by its name and runs. *)
+isByNameCommands() = (more -> value.Len(linesOf("Hello", press.Press(["M-x"], byName(more)))) == 1 and
+  dict.GetOr("Hello", false, press.Press(["M-x", "hello", "enter"], byName(more))))(dict.Dict([{Key: "Hello", Value: s -> dict.Put("Hello", true, s)}]))
+(** The name of a command shows its package only when two commands share it. *)
+isShownNames() = (names -> names["a.Run"] == "a.Run" and names["b.Run"] == "b.Run" and names["c.Save"] == "Save")(help.ShownNames(dict.Dict([
+  {Key: "a.Run", Value: {Name: "Run"}}, {Key: "b.Run", Value: {Name: "Run"}}, {Key: "c.Save", Value: {Name: "Save"}}])))

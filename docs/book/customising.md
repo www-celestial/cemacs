@@ -203,6 +203,7 @@ The editor runs on a config, a record of functions that [emacs.Config] makes, [c
 | `TabText`, `WheelLines`, `ScrollMargin`, `DragZone`, `FontSize`, `HintDelay`, `CheckDelay`, `DeleteToTrash`, `Theme`, `Window` | the settings |
 | `Start` | what the editor does once at its start |
 | `Options` | the options of the command line that the apps take, as `--app` of the cells: see [Install](install.md#starting-it) |
+| `Commands` | the commands that have no key, by name, which `M-x` lists with those of the keys: see [A command of your own](#a-command-of-your-own) |
 | `Idle`, `Saved`, `Moving`, `Wake`, `Settle` | the hooks, which [check.Hooked] and [notebook.Hooked] add: see below |
 
 Each field is a function, and so is the config itself: the state of the editor holds the function `Config`, and calls it each
@@ -316,6 +317,30 @@ press.Press(["C-c", "t", "g", "x", "enter"], s).Message --> "x is no line number
 
 [text.Place] brings a line past the end back inside the text, so `99` goes to the last line. [commands.Confirm] asks a
 question of `y` or `n` the same way.
+
+A command needs no key to be run: `M-x` lists every command by its name, those of the keys and those of the `Commands` of
+the config, a dictionary of a name and a command, for the ones you run too seldom to give a key. Typing filters the names
+by fzy's score, the best first, and Enter runs the one under the cursor; the commands run by `M-x` come first the next
+time, the last one at the top. [help.ByName] is the command; here `DuplicateLine` gets a name and no key:
+
+```cesia
+use src/help
+
+defn MyCommands(config)
+  (** DuplicateLine for M-x, by its name, over the commands the config has. *)
+  c = config
+  more = dict.GetOr("Commands", () -> dict.Dict(), config)
+  c.Commands = () -> dict.Merge(more(), {"DuplicateLine": DuplicateLine})
+  c
+end
+
+named = view.Start([text.Of("hello", missing)], ui.Look(ui.Dark, (w, f) -> 8 * value.Len(w), 19), {Width: 8, Height: 19}, 800, 600)
+named.Config = () -> MyCommands(emacs.Config(() -> dict.Merge(emacs.Keys(), help.Keys())))
+textOf(press.Press(["M-x", "duplicateline", "enter"], named)) --> "hello\nhello"
+```
+
+A function written in place, as `s -> ...`, has no name for `M-x` to show among the keys: the commands of `Commands` take
+the name they are given there.
 
 The building blocks of [core/commands] for an app are: [commands.Say], [commands.Ask], [commands.Confirm],
 [commands.OpenFile], [commands.ShowList], [commands.ToBuffer], [commands.AddToFilter], [commands.Clipboard],

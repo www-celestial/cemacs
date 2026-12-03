@@ -39,6 +39,7 @@ defn Book()
     {Name: "windows-split", Size: [660, 300], Files: project, Open: ["src/shop/shop.ce", "main.ce"], Steps: [{Keys: "C-x 3"}, {Keys: "C-x b"}]},
     {Name: "check-inline", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "M-> C-p C-e"}, {Type: "\nio.Print(shop.Totl(prices))"}]},
     {Name: "keys-help", Size: [660, 420], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-c ?"}]},
+    {Name: "keys-mx", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "M-x"}, {Type: "split"}]},
     {Name: "cells-graph", Size: [660, 520], Files: [{Path: "sun.ce", Text: sunCells}], Open: ["sun.ce"], Steps: [{Keys: "C-c e a"}]},
     {Name: "cells-graph-mouse", Size: [660, 520], Files: [{Path: "sun.ce", Text: sunCells}], Open: ["sun.ce"],
       Steps: [{Keys: "C-c e a"}, {Mouse: "click", At: {Graph: 2, X: 184.7, Y: 28.66}}, {Keys: "C-g"}, {Mouse: "move", At: {Graph: 2, X: 128.27, Y: 9.99}}]},
