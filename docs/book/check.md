@@ -110,6 +110,6 @@ Emacs's `next-error` and `previous-error`; `M-g` alone is a group, `errors`, so 
 The check needs to hear of time passing and of saves, which only the core sees. It asks for them through three hooks, which
 [check.Hooked] adds to the config of the editor: `Idle(state)` at each tick, `Saved(state)` after each save, and
 `Wake(state)`, [check.Wake], which says when it needs its next tick: once [emacs.CheckDelay] has passed with no key, then
-every [commands.PollSeconds], 0.05 seconds, while `cesia check` runs, to look for its end. Between them the editor sleeps:
-a wait for the check costs no pass of its loop. [Changing Cemacs](customising.md#hooks) tells how an app of your own can
-use them.
+every [commands.PollSeconds], a sixtieth of a second, the time of a frame, while `cesia check` runs, to look for its end.
+Between them the editor sleeps: a wait for the check costs no pass of its loop. [Changing Cemacs](customising.md#hooks)
+tells how an app of your own can use them.

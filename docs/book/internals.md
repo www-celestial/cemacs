@@ -356,8 +356,9 @@ Frames wait for the screen's refresh, which SDL calls vsync, so Cemacs draws no 
 4. It sleeps in SDL until an event comes, `SDL_WaitEventTimeout`: until the next tick is due for a state that moves, for
    at most 250 milliseconds, [sdl.RestMs], for one that doesn't; then the other fibers run, and the loop starts again.
    [commands.Wake] says when the next tick is due: at once, at every pass, for what moves on the screen; later for what
-   waits, as the check that waits for its delay, or looks at the process that checks every 0.05 seconds,
-   [commands.PollSeconds]. Then the tick counts the whole wait in `Seconds`, and the wait costs no pass of the loop.
+   waits, as the check that waits for its delay, or looks at the process that checks every sixtieth of a second, the
+   time of a frame, [commands.PollSeconds]. Then the tick counts the whole wait in `Seconds`, and the wait costs no pass
+   of the loop.
 
 A frame is drawn only if it differs from the one on the screen: [sdl.Run] keeps the commands of the last frame it drew and
 compares the new ones with them, by value. A tick that only counts time, a check that runs, a move of the mouse over the

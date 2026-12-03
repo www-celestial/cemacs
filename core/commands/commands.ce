@@ -1396,8 +1396,9 @@ end
       Earliest(0.2, 0.5) --> 0.2 *)
 Earliest(a, b) = if value.IsMissing(a) b else if value.IsMissing(b) a else list.Min(a, b) end
 
-(** The seconds between two looks at the answer of a process that runs, as a check: about 20 a second, which no one sees wait. *)
-PollSeconds() = 0.05
+(** The seconds between two looks at the answer of a process that runs, as a check: a frame at 60 a second, as often as a frame could show it. A fiber
+    can't wake the editor asleep in SDL, so the editor wakes to let it read. *)
+PollSeconds() = 1.0 / 60.0
 
 defn hooks(state)
   (** What an app adds to the config to hear of time and saves, as src/check does: Idle(state) at each tick, Saved(state) after a save, Moving(state),
