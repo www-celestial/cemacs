@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Editing
+
+- A start screen, `*start*`, when Cemacs starts with no file, as Doom Emacs's dashboard: CEMACS in letters of blocks drawn
+  for it, a menu of where to go, each line with its letter, a hint and the key that does the same anywhere, the five files
+  opened last, and the time from `bin/cemacs` to the first frame, measured at that start, with the version of Cesia. A
+  letter, Enter or a click runs a line; it is text only, centred again when the window changes size. `C-c o s` shows it
+  again, `C-c f r` lists the recent files and `C-x p p` the recent projects, their Git repositories, both kept in
+  `recent.txt` beside `*scratch*`, written once Cemacs rests and when it ends; `StartShows` chooses the start screen,
+  `*scratch*` as before, or an empty buffer.
+- `*scratch*` is behind the start screen when Cemacs starts with no file, `s` there, and in the list of buffers as before.
+- `M-x` lists every command by its name, those of the keys and those of the config's `Commands`, which have none, each
+  with its keys and the first line of its documentation; typing filters the names by fzy's score, Enter runs the one under
+  the cursor in the buffer it came from, and the commands it ran come first the next time.
+
 ### Speed
 
 - In use, `bench/use.ce`, the whole editor on a file of 1,717 lines: each kind of pass as fast as before *scratch* opened at
@@ -9,6 +23,9 @@
 - In the 500 ms after the first frame, 68.9 ms of the processor instead of 241.0, and 46.8 MiB instead of 48.0: a frame is
   drawn only when it differs from the screen, the editor sleeps until the tick a wait needs, and *scratch* is checked
   only once it changes. The first frame is unchanged, 41.5 ms and 36.4 MiB.
+- The start screen shows its first frame 0.6 ms after what `*scratch*` took, its 700 lines of code cost 1.3 to 1.8 ms more at
+  each start; `recent.txt` and the bindings wait for the tick after the first frame, which a first version read before it,
+  3.1 ms more.
 
 ### Fixes
 
@@ -21,11 +38,9 @@
   as their hooks read the setting from the config before the changes of `user/`. An app reads a setting at the time it
   needs it with `commands.Setting`, which `DeleteToTrash` uses too.
 
-### Editing
+### The book
 
-- `M-x` lists every command by its name, those of the keys and those of the config's `Commands`, which have none, each
-  with its keys and the first line of its documentation; typing filters the names by fzy's score, Enter runs the one under
-  the cursor in the buffer it came from, and the commands it ran come first the next time.
+- The chapter First steps shows the start screen in both themes, in English and in French, with words for those who can't see it.
 
 ### Changing Cemacs
 
@@ -44,13 +59,6 @@ what a key can lead to, so no key has to be learnt before the start.
 
 ### Editing
 
-- A start screen, `*start*`, when Cemacs starts with no file, as Doom Emacs's dashboard: CEMACS in letters of blocks drawn
-  for it, a menu of where to go, each line with its letter, a hint and the key that does the same anywhere, the five files
-  opened last, and the time from `bin/cemacs` to the first frame, measured at that start, with the version of Cesia. A
-  letter, Enter or a click runs a line; it is text only, centred again when the window changes size. `C-c o s` shows it
-  again, `C-c f r` lists the recent files and `C-x p p` the recent projects, their Git repositories, both kept in
-  `recent.txt` beside `*scratch*`, written once Cemacs rests and when it ends; `StartShows` chooses the start screen,
-  `*scratch*` as before, or an empty buffer.
 - The keys of Emacs, and groups of keys under `C-c`, as in Doom Emacs: `C-c f` files, `C-c s` search, `C-c c` code, `C-c t`
   tests, `C-c g` Git, `C-c e` cells; a band of hints shows what can follow a key, and `?` after a first key lists its pairs.
 - Buffers and panes, a buffer list, and a manager of folders on `C-x d`, with the trash.
@@ -76,8 +84,8 @@ what a key can lead to, so no key has to be learnt before the start.
 
 ### Cesia in the editor
 
-- `*scratch*`, a buffer where Cesia runs at once with no file: behind the start screen when Cemacs starts with no file, `s`
-  there, and in the list of buffers. A header with the day and the version of Cesia, then the line of the day, one of 62 examples of the
+- `*scratch*`, a buffer where Cesia runs at once with no file: the first one when Cemacs starts with no file, in the list of
+  buffers otherwise. A header with the day and the version of Cesia, then the line of the day, one of 62 examples of the
   standard library, a new one each day, with its `use` lines. Its text is kept by itself in the folder of the person's
   data, `~/.local/share/cemacs/scratch.ce`, through a new file renamed over the old, and comes back at the next start;
   nothing asks to save it, and `C-x C-s` saves it as a file of its own. The start reads that one file and starts nothing.
@@ -189,7 +197,7 @@ what a key can lead to, so no key has to be learnt before the start.
 - Every chapter that shows something on the screen shows it in a picture of Cemacs itself, in English and in French, each
   with words for those who can't see it: the window and the band of hints, completion and a selection, two panes, a search
   of a buffer and of a project, the folders and the buffers, Git's state, diff and blame, the shell, the tests and a stop
-  of the debugger, the marks of the check, the list of `C-c ?`, the start screen, both themes, the graphs, tables, sliders, inputs and
+  of the debugger, the marks of the check, the list of `C-c ?`, both themes, the graphs, tables, sliders, inputs and
   animations of the cells, the documentation and the references of a name. `tools/shots.ce` makes them all again after a
   change of how Cemacs looks: it runs Cemacs as it comes under SDL's dummy driver, plays the keys and the mouse of each
   shot through its update, and saves its pixels with `SDL_SavePNG`, which needs SDL 3.4. `tools/shots.ce --cesia FOLDER`
@@ -209,9 +217,6 @@ Measured on the same machine as the rest, in the book's chapter on performance:
 - A still window sleeps until the next event: 0.0 % of a core at rest instead of 1.4 %, a key read 0.7 ms after it was
   sent instead of 3.1.
 - The start, to the first frame: 51.3 ms with Cesia 1.2 against 57.4 with Cesia 1.1.0; Emacs 89.1, Neovim 13.8, Vim 9.3.
-- The start screen shows its first frame 0.6 ms after what `*scratch*` took, its 700 lines of code cost 1.3 to 1.8 ms more at
-  each start; `recent.txt` and the bindings wait for the tick after the first frame, which a first version read before it,
-  3.1 ms more.
 - A table of a million rows scrolls a screen in 0.48 ms, 4.0 when it asks the session for its rows, 11.3 at most; a cell
   that shows a frame of 1,000 rows appears in 2.62 ms against 2.74 when it showed it as text, and the first frame stays at
   30.84 ms against 30.86 (medians of 21 runs, alternated), as Cesia 1.3 reads a file of more than 256 functions from its
