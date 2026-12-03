@@ -906,7 +906,8 @@ end
 
 defn selection(b, lines, lay, look, lineY)
   (** The selection of a buffer on the lines drawn as code, in order: one rectangle per line, from the mark to the cursor. A line that the selection crosses
-      is filled one character past its end, to show that its line end is selected. *)
+      is filled one character past its end, to show that its line end is selected. Only the lines it crosses are read: a line of the screen outside it
+      costs two comparisons. *)
   ends = text.Selection(b)
   if value.IsMissing(ends)
     return []
@@ -915,12 +916,14 @@ defn selection(b, lines, lay, look, lineY)
   cell = lay.Cell
   out = []
   for n in lines
-    from = if n == ends.First.Line ends.First.Column else 0 end
-    to = if n == ends.Last.Line ends.Last.Column else text.LineWidth(n, b) + 1 end
-    a = list.Max(from, b.Left)
-    z = list.Min(to, b.Left + lay.Columns)
-    if n >= ends.First.Line and n <= ends.Last.Line and z > a
-      out = list.Append(rectCommand(columnX(a - b.Left, rect, cell), lineY(n), (z - a) * cell.Width, cell.Height, look.Theme.Fill), out)
+    if n >= ends.First.Line and n <= ends.Last.Line
+      from = if n == ends.First.Line ends.First.Column else 0 end
+      to = if n == ends.Last.Line ends.Last.Column else text.LineWidth(n, b) + 1 end
+      a = list.Max(from, b.Left)
+      z = list.Min(to, b.Left + lay.Columns)
+      if z > a
+        out = list.Append(rectCommand(columnX(a - b.Left, rect, cell), lineY(n), (z - a) * cell.Width, cell.Height, look.Theme.Fill), out)
+      end
     end
   end
   out
