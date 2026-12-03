@@ -1,0 +1,179 @@
+(** How fast Cemacs answers in use: the whole editor, its apps and their hooks, as bin/cemacs runs it, in a window of 1280 by 720 under SDL's dummy
+    driver, fed the events a person makes: keys typed in the middle of a file of Cesia, the wheel, a search, a prefix key and its band of hints, new sizes
+    of the window, the mouse moving over the text, and Git's view. Each pass is what a pass of sdl.Run does: the update of the events, then the frame of
+    the new state, made by view.View and drawn by sdl.Frame. It prints, for each, the median pass and the slowest tenth, in ms. Run from the root of
+    cemacs, on a file of Cesia or on core/commands/commands.ce:
+
+      SDL_VIDEODRIVER=dummy cesia run --allow read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME,ffi=SDL3,ffi=SDL3_ttf \
+        --allow "exec=$(readlink -f "$(command -v cesia)")" bench/use.ce [file.ce]
+
+    The keys are merged as src/cemacs.ce merges them: that file opens the window when it loads, so the bench makes the same merge. *)
+use src/buffers
+use src/check
+use src/emacs
+use core/commands
+use core/text
+use core/view
+use src/folders
+use src/help
+use src/ide
+use src/notebook
+use src/output
+use src/project
+use src/rope
+use src/scratch
+use src/sdl
+use src/ui
+use user/config as user
+use std/dict
+use std/io
+use std/list
+use std/math
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()), check.Keys()),
+  output.Keys()), notebook.Keys()), ide.Keys())
+
+defn Config()
+  c = user.Changed(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys)))))))
+  keys = c.Keys
+  c.Keys = () -> help.WithHelp(keys())
+  c
+end
+
+(* ---- The bench *)
+
+(** A key event of a chord such as "C-x" or "enter", as src/sdl gives it. *)
+defn chord(name)
+  rest = name
+  held = {Ctrl: false, Alt: false, Shift: false}
+  while value.Len(rest) > 2 and str.Slice(2, 2, rest) == "-" and (str.Slice(1, 1, rest) in ["C", "M", "S"])
+    letter = str.Slice(1, 1, rest)
+    if letter == "C" held.Ctrl = true else if letter == "M" held.Alt = true else held.Shift = true end
+    rest = str.Join("", list.Skip(2, str.Chars(rest)))
+  end
+  {Kind: "key", Key: rest, Ctrl: held.Ctrl, Alt: held.Alt, Shift: held.Shift, Super: false}
+end
+
+(** The events of one typed character: its key, then its text, as SDL sends them, in one pass. *)
+typed(letter) = [{Kind: "key", Key: letter, Ctrl: false, Alt: false, Shift: false, Super: false}, {Kind: "text", Text: letter}]
+
+defn pass(events, run)
+  (** One pass of the loop: the update of each event, then the frame of the state. Gives the run with the time of the pass, in ms, under the name. *)
+  start = sys.Now()
+  s = run.State
+  for event in events
+    next = commands.Update(event, s)
+    if value.IsMissing(next)
+      return result.Err("the editor ended")
+    end
+    s = next
+  end
+  w = sdl.Frame(view.View(s), run.Window)
+  r = run
+  r.State = s
+  r.Window = w
+  r.Times = list.Append((sys.Now() - start) * 1000.0, run.Times)
+  result.Ok(r)
+end
+
+defn passes(lists, run)
+  (** The passes of each list of events, in turn. *)
+  r = run
+  for events in lists
+    r = pass(events, r)?
+  end
+  result.Ok(r)
+end
+
+round1(x) = math.Floor(x * 10.0 + 0.5) / 10.0   (** A number with one decimal. *)
+
+defn told(name, run)
+  (** Prints the median pass and the slowest tenth of the passes of a run, and gives the run with no time, for the next. *)
+  times = list.Sort(run.Times)
+  n = value.Len(times)
+  io.Print("$name: median $(round1(times[math.Div(n + 1, 2)])) ms, slowest tenth from $(round1(times[n - math.Div(n, 10)])) ms ($n passes)")
+  r = run
+  r.Times = []
+  r
+end
+
+defn ticks(seconds, run, until)
+  (** Ticks of 0.1 s, each a pass, until until(state) holds or seconds have passed, sleeping between them as the loop does. *)
+  r = run
+  start = sys.Now()
+  while not until(r.State) and sys.Now() - start < seconds
+    r = pass([{Kind: "tick", Seconds: 0.1}], r)?
+    sys.Sleep(0.01)
+  end
+  result.Ok(r)
+end
+
+defn main()
+  file = if value.Len(sys.Args) > 0 sys.Args[1] else "core/commands/commands.ce" end
+  c = Config()
+  first = sdl.Open("Cemacs use bench", 1280, 720, "fonts/AdwaitaSans-Regular.ttf", size = c.FontSize(), vsync = false, light = true)?
+  second = sdl.AddFont("strong", "fonts/NotoSans-Medium.ttf", c.FontSize(), first, light = true)?
+  window = sdl.AddFont("code", "fonts/JetBrainsMono-Regular.ttf", c.FontSize(), second)?
+  measured = sdl.Measure(window)
+  look = ui.Look(ui.Dark, measured.Width, measured.Height)
+  cell = {Width: look.Width("M", "code"), Height: sdl.TextSize("Ag", window, font = "code").Height + view.LineGap}
+  empty = view.Start([text.Of("", missing)], look, cell, 1280, 720)
+  empty.Window = window
+  empty.Config = Config
+  empty.Home = "."
+  empty.Options = []
+  start = sys.Now()
+  opened = commands.Settled(c.Start(commands.OpenAll([file], empty)))
+  run = {State: opened, Window: sdl.Frame(view.View(opened), window), Times: []}
+  lines = rope.LineCount(opened.Buffers[opened.Current].Rope)
+  io.Print("$file, $lines lines: opened and drawn in $(round1((sys.Now() - start) * 1000.0)) ms")
+  (* Typing: the middle of the file, a new line, then 200 characters, a line of code at a time. *)
+  middle = run.State
+  middle.Buffers[middle.Current] = text.Place(math.Div(lines, 2), 0, middle.Buffers[middle.Current])
+  run.State = commands.Settled(middle)
+  run = passes([[chord("C-e")], [chord("enter")]], run)?
+  run.Times = []
+  words = "total = list.Reduce((a, b) -> a + b, 0, values) "
+  run = passes([typed(letter) for letter in str.Chars(str.Join("", [words for k in 1..4]))], run)?
+  run = told("a typed character", run)
+  (* The check, due after the typing: ticks until it has run. *)
+  run = ticks(10.0, run, s -> not check.Moving(s))?
+  run = told("a tick while the check is due or runs", run)
+  (* Scrolling with the wheel, down then up. *)
+  at = {X: 400, Y: 300}
+  wheel = amount -> [{Kind: "mouse", Action: "wheel", X: at.X, Y: at.Y, Button: 0, Amount: amount, Clicks: 0}]
+  run = passes(list.Concat([wheel(-1.0) for k in 1..100], [wheel(1.0) for k in 1..100]), run)?
+  run = told("a turn of the wheel", run)
+  (* The mouse moving over the text. *)
+  run = passes([[{Kind: "mouse", Action: "move", X: 300 + k * 3, Y: 200 + k, Button: 0, Amount: 0.0, Clicks: 0}] for k in 1..100], run)?
+  run = told("a move of the mouse", run)
+  (* A search: C-s, a word typed, then the next matches, then Enter. *)
+  run = passes(list.Concat(list.Concat([[chord("C-s")]], [typed(letter) for letter in str.Chars("state")]), [[chord("C-s")] for k in 1..30]), run)?
+  run = passes([[chord("enter")]], run)?
+  run = told("a key of a search", run)
+  (* A prefix key and its band of hints: C-x, then ticks until the band shows, then C-g. *)
+  for k in 1..10
+    run = passes([[chord("C-x")]], run)?
+    run = ticks(2.0, run, s -> value.Len(dict.GetOr("Hints", [], s)) > 0)?
+    run = passes([[chord("C-g")]], run)?
+  end
+  run = told("a pass of a prefix key and its band", run)
+  (* New sizes of the window. *)
+  run = passes([[{Kind: "resize", Width: if math.Mod(k, 2) == 0 1280 else 1400 end, Height: if math.Mod(k, 2) == 0 720 else 800 end}] for k in 1..40], run)?
+  run = told("a new size of the window", run)
+  (* Git's view, which a process of Cesia makes, and back: C-x g, the ticks until it shows, then C-g. *)
+  for k in 1..5
+    run = passes([[chord("C-x")], [chord("g")]], run)?
+    run = ticks(10.0, run, s -> not ide.Moving(s))?
+    run = passes([[chord("C-g")]], run)?
+  end
+  run = told("a pass of Git's view, opened and closed", run)
+  sdl.Close(run.Window)
+  result.Ok(missing)
+end
+
+io.Print(main())

@@ -172,6 +172,29 @@ end
 io.Print(main())
 ```
 
+### After the start
+
+The first frame is not the end of the start: a check may be due, *scratch* may wait to be kept, the cells may want to read
+the buffer shown. What the processor and the memory spent by 500 ms after the first frame, with the start above, its files of
+Cesia in their cache, this version against `main` at c05b665, taking turns, $n = 11$, the load of the machine from 1.1 to
+2.4:
+
+| Version | First frame | Processor by 500 ms after it | Memory then |
+|---|---|---|---|
+| `main` at c05b665 | 41.75 ms, 36.4 MiB | 241.0 ms | 48.0 MiB |
+| this version | 41.52 ms, 36.4 MiB | 68.9 ms [−74.4 %, −68.7 %] | 46.8 MiB [−2.8 %, −2.4 %] |
+
+While something waited, `main` made a pass every 0.05 s and drew a frame at each, whether the screen had changed or not,
+and it checked *scratch* as it opened. This version draws a frame only when what it would draw differs from what the screen shows, sleeps in SDL
+until the tick that a wait needs, which each app's `Wake` tells, and checks *scratch* only once it changes: see
+[Inside Cemacs](internals.md#the-loop-of-events). The first frame costs the same.
+
+One tick still comes right after the first frame: the cells read the buffer shown, *scratch* too, to know whether it holds
+cells, and that first tick runs the `Idle` of each app for the first time, about 7 MiB and 13 ms of code compiled. Reading
+a buffer with no `%%` as one with no cell before the first frame takes that tick away, 38.0 MiB and 59.9 ms by 500 ms
+after, but makes the first frame 0.33 MiB heavier, $n = 11$, $p < 0.001$, the code it compiles before the frame; every
+lighter form of the test measured cost 0.24 to 0.34 MiB too. The first frame comes first: the tick stays.
+
 ## Opening a file
 
 From the command to the first frame, with the file given, $n = 7$, this version, the version before it, `main` at b2ab23f, and
@@ -298,6 +321,38 @@ cheapest way to shift its lines by dynamic programming, in its `src/scroll.c`, t
 Cemacs shapes and draws pixels itself, the whole frame at each event. A frame of the screen lasts 16.7 ms at 60 Hz: every one
 of these times, the five, lands within the same frame, and the eye can't tell them apart. The honest time from a key to the
 screen needs a camera, or a tool that watches the screen such as Typometer, and none was used.
+
+### In use
+
+`bench/use.ce` measures the whole editor as `bin/cemacs` runs it, its apps and their hooks, in a window of 1280 by 720 under
+SDL's dummy driver, fed the events a person makes on a file of Cesia: each pass is what a pass of `sdl.Run` does, the
+update of the events, then the frame of the new state. It prints the median pass of each kind and the slowest tenth:
+
+```bash
+SDL_VIDEODRIVER=dummy cesia run --allow read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME,ffi=SDL3,ffi=SDL3_ttf \
+  --allow "exec=$(readlink -f "$(command -v cesia)")" bench/use.ce core/commands/commands.ce
+```
+
+The same file for the three, `core/commands/commands.ce` as 3cc0974 has it, 1,717 lines: this version, `main` at c05b665 and Cemacs at 3cc0974, before *scratch* opened at
+the start, taking turns, $n = 11$ each, on four cores of their own, the load of the machine from 2.2 to 2.6; the median of
+the medians, in ms, and the slowest tenth in brackets where it tells something:
+
+| A pass of | 3cc0974 | `main` at c05b665 | this version |
+|---|---|---|---|
+| a typed character | 5.3 | 5.5 | 5.3 |
+| a tick while the check is due or runs | 4.5 | 4.9 | 4.5 |
+| a turn of the wheel | 5.4 | 5.3 | 5.4 |
+| a move of the mouse | 4.2 | 4.0 | 4.0 |
+| a key of a search | 5.5 (6.1) | 6.6 (106.3) | 5.4 (6.1) |
+| a prefix key and its band of hints | 6.0 | 6.2 | 6.0 |
+| a new size of the window | 6.3 | 6.0 | 5.8 |
+| Git's view, opened and closed | 5.4 | 5.3 | 5.4 |
+| the file opened and drawn, once | 16.3 | 19.2 | 17.9 |
+
+This version answers as 3cc0974 did: no row differs from it beyond noise, Mann–Whitney $p \geq 0.12$, but the new size of
+the window, a little faster, $p = 0.035$. In `main`, a key of a search took 0.1 s in one pass of ten: the selection of the
+place found read the width of every line of the screen from the rope at each frame, where it reads only the lines it
+crosses now. The opening of the file, one pass a run, spreads widest: from 14.1 to 28.0 ms between runs.
 
 ### A key in a large file
 

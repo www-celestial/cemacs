@@ -160,6 +160,11 @@ what a key can lead to, so no key has to be learnt before the start.
 
 Measured on the same machine as the rest, in the book's chapter on performance:
 
+- In use, `bench/use.ce`, the whole editor on a file of 1,717 lines: each kind of pass as fast as before *scratch* opened at
+  the start (3cc0974), within noise; a key of a search 5.4 ms, its slowest tenth 6.1 instead of 106.
+- In the 500 ms after the first frame, 68.9 ms of the processor instead of 241.0, and 46.8 MiB instead of 48.0: a frame is
+  drawn only when it differs from the screen, the editor sleeps until the tick a wait needs, and *scratch* is checked
+  only once it changes. The first frame is unchanged, 41.5 ms and 36.4 MiB.
 - A file opens in pieces, its rope cut once with no copy: 15.8 MB in 206 ms instead of 4,280, 99.9 MB in 266 ms (Emacs
   393).
 - `C-s` finds a word at the end of 99.9 MB in 48.8 ms instead of 583 (Emacs 48.4, Neovim 181, Vim 300).
@@ -178,6 +183,11 @@ Measured on the same machine as the rest, in the book's chapter on performance:
 
 ### Fixes
 
+- Each hook of the config is read on its own, `Idle`, `Saved`, `Moving` and `Wake`, and one that a config lacks does
+  nothing: a config with an `Idle` and a `Wake` but no `Saved` or `Moving`, as *scratch*'s hooks over `emacs.Config` made
+  one, had none of them run.
+- A search selects the place it found at each key without reading every line of the screen: 37 keys of a search in a file
+  of 1,700 lines took 0.4 to 1.0 s of frames, up to 0.4 s for one key, and take 36 to 44 ms again.
 - A `CheckDelay` set in `user/` counts: the check and the signature of a call waited for the half second of the default,
   as their hooks read the setting from the config before the changes of `user/`. An app reads a setting at the time it
   needs it with `commands.Setting`, which `DeleteToTrash` uses too.
