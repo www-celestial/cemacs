@@ -178,16 +178,33 @@ defn Unused(state)
   commands.Say("Unused imports taken out: $(str.Join(", ", names)).", s)
 end
 
+(** Does the current buffer wait for the index to be asked: a file of Cesia, of no index on its way, not looked at yet? See Started. *)
+asks(state) = (b -> indent.IsCesia(b) and value.IsSome(b.Path) and value.IsMissing(indexing(state)) and b.Path != dict.GetOr("IndexAsked", "", state))(
+  state.Buffers[state.Current])
+
+defn Wake(delay, state)
+  (** The seconds until the index needs a tick: commands.PollSeconds() while it is being made, to take it once there; the rest of delay, the seconds with
+      no key, while a file saved waits to be read again or the current buffer waits for the index to be asked; else missing. So the index costs no pass
+      of the editor while nothing waits, and none at the start before a file of Cesia is open.
+
+        Wake(0.5, {Buffers: [text.Of("", missing)], Current: 1}) --> missing *)
+  if value.IsSome(indexing(state))
+    return commands.PollSeconds()
+  end
+  if value.IsSome(dict.GetOr("IndexStale", missing, state)) or asks(state) list.Max(0.0, delay - commands.Still(state)) else missing end
+end
+
 defn Hooked(config)
-  (** A config with the hooks of the index over those it has: at each tick, its Idle then this one's, which asks for the index after its CheckDelay,
-      takes it once made, and reads a file saved again after the same pause; Saved, which notes the file; it moves while the index is being made or a
-      file waits to be read again. *)
+  (** A config with the hooks of the index over those it has: at each tick, its Idle then this one's, which asks for the index after the CheckDelay of the
+      config the editor runs on, so that one set in user/ counts, takes it once made, and reads a file saved again after the same pause; Saved, which
+      notes the file; its Wake is the earlier of the config's and its own, see Wake. *)
   c = config
   idle = dict.GetOr("Idle", s -> s, config)
   saved = dict.GetOr("Saved", s -> s, config)
-  moving = dict.GetOr("Moving", s -> false, config)
-  c.Idle = s -> Refreshed(config.CheckDelay(), Finished(Started(config.CheckDelay(), idle(s))))
+  wake = dict.GetOr("Wake", s -> missing, config)
+  delay = s -> commands.Setting("CheckDelay", config.CheckDelay, s)
+  c.Idle = s -> (d -> Refreshed(d, Finished(Started(d, idle(s)))))(delay(s))
   c.Saved = s -> Saved(saved(s))
-  c.Moving = s -> moving(s) or value.IsSome(indexing(s)) or value.IsSome(dict.GetOr("IndexStale", missing, s))
+  c.Wake = s -> commands.Earliest(wake(s), Wake(delay(s), s))
   c
 end

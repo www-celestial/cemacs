@@ -60,6 +60,10 @@ result.Unwrap(sys.Write("cesia.toml", "[project]\nname = \"p\"\nsrc = [\"src\"]\
 result.Unwrap(sys.Write("src/web/web.ce", "(** Components. *)\n\nTable(rows) = rows   (** A table of rows under a header. *)\n\nStack(items) = items   (** Items one above the other. *)\n"))
 result.Unwrap(sys.Write("src/app/app.ce", "use src/web {Stack}\n\nMain() = Stack([])   (** The page. *)\n"))
 
+(* The editor sleeps until the index is due: a tick asked at the pause of the check after a file of Cesia opens, none for a buffer of no file. *)
+expect(imports.Wake(0.5, opened("src/app/app.ce")) == 0.5, "a tick asked for the index of a file of Cesia, at the pause")
+expect(value.IsMissing(imports.Wake(0.5, view.Start([text.Of("", missing)], look, cell, 800, 600))), "no tick for a buffer of no file")
+
 (* The index, made in the background by tools/index.ce: the names of the project and of std/. *)
 started = sys.Now()
 s = indexed(opened("src/app/app.ce"))
