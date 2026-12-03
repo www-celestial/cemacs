@@ -824,8 +824,10 @@ tells; it looked for one every 5 milliseconds before, and slept between. The Way
 driver, in a compositor of its own that showed nothing on a screen: `mutter --headless --wayland --no-x11
 --virtual-monitor 1280x720`, GNOME's compositor, in a session bus of its own, `dbus-run-session`. SDL's dummy driver can't
 wait for an event, so SDL looks for one every millisecond there, in C: the tests use it, a person never does. The others
-sleep until the system wakes them with an event, and cost nothing while you read. Cemacs draws a frame at each pass while a
-program runs, a check runs or is due, or a prefix key waits for its band of hints.
+sleep until the system wakes them with an event, and cost nothing while you read. While something waits, a check due or
+running, a prefix key and its band of hints, *scratch* to keep, Cemacs sleeps too, until the tick the wait needs, and draws a
+frame only when what the screen shows changed: see [After the start](#after-the-start). A program that runs and writes gets
+a tick at each pass.
 
 From a key to the editor, in that Wayland window, $n = 120$ keys, 40 in each of 3 runs, a key every 0.25 to 0.5 seconds:
 

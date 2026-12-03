@@ -348,21 +348,35 @@ Frames wait for the screen's refresh, which SDL calls vsync, so Cemacs draws no 
 
 1. It takes every event waiting: a key, a text, the mouse, a change of size, the window closed. A TERM or INT signal asking
    the program to end comes as the window closed.
-2. It calls the update on each, in order.
-3. If the state asks for frames of its own, [commands.Moving], it gives the update a tick, an event `{Kind: "tick",
-   Seconds}` with the time since the last pass, at most 0.05 seconds so that nothing jumps after a pause, then draws a
-   frame, and lets the other fibers run.
-4. Else, it draws a frame only if some event came, then sleeps in SDL until the next event comes, `SDL_WaitEventTimeout`,
-   for at most 250 milliseconds, [sdl.RestMs]; then the other fibers run, and the loop starts again.
+2. If the state asks for ticks, [commands.Moving], and one is due, or events came, it gives the update a tick first, an
+   event `{Kind: "tick", Seconds}` with the time since the last update, at most 0.05 seconds when the state wants a tick at
+   every pass, so that nothing jumps after a pause. A key that comes after the tick starts the count of the time with no
+   key, [commands.Still], again.
+3. It calls the update on each event, in order, then makes the frame of the new state if something happened.
+4. It sleeps in SDL until an event comes, `SDL_WaitEventTimeout`: until the next tick is due for a state that moves, for
+   at most 250 milliseconds, [sdl.RestMs], for one that doesn't; then the other fibers run, and the loop starts again.
+   [commands.Wake] says when the next tick is due: at once, at every pass, for what moves on the screen; later for what
+   waits, as the check that waits for its delay, or looks at the process that checks every 0.05 seconds,
+   [commands.PollSeconds]. Then the tick counts the whole wait in `Seconds`, and the wait costs no pass of the loop.
+
+A frame is drawn only if it differs from the one on the screen: [sdl.Run] keeps the commands of the last frame it drew and
+compares the new ones with them, by value. A tick that only counts time, a check that runs, a move of the mouse over the
+text or a key that changes nothing cost the making of the frame, not its drawing, and no wait for the screen's refresh. A
+pass that wants a tick at every pass but drew nothing waits in SDL until an event comes, for at most 16 milliseconds,
+[sdl.FrameMs], the time of one frame at 60 per second, so the loop never spins: before, every pass drew a frame, and while a check ran, Cemacs drew
+frames as fast as it could for nothing. An event about the window itself, as a part uncovered or a new size, always draws,
+and so does the pass after [sdl.ShowImage] changed the pixels of an image, which its commands don't show. GNU Emacs goes
+further on the same idea: its redisplay compares the rows of glyphs it would show with those on the screen, and writes only
+the rows that differ; Cemacs compares the whole frame, and draws all of it or nothing.
 
 A still editor draws nothing, and wakes about four times a second. While it sleeps, the process is blocked in the system: it
 waits on the connection to the display, a file descriptor, until the display server writes an event on it, as GNU Emacs,
 Vim and Neovim wait in `select` or `poll` on their terminal. An event wakes it at once, so a key is read about 0.7 ms after
 it was sent: see [Speed](performance.md#at-rest). The 250 ms bound is for the fibers of Cesia, which can't wake SDL: while
 the editor sleeps in SDL, no fiber runs, and Cesia has no way to say when the next one is due. The fibers of Cemacs itself, a
-check and the output of a program, run while the state asks for frames, so the bound only delays what nothing waits for:
-a reload under `--watch` that nobody looks at yet, a fiber of an app that doesn't ask for frames. SDL's dummy driver, which
-the tests use, can't wait for an event: there, SDL looks for one every millisecond itself. The state asks for frames while a prefix key waits for the band of hints to open, which needs
+check and the output of a program, run while the state asks for ticks, so the bound only delays what nothing waits for:
+a reload under `--watch` that nobody looks at yet, a fiber of an app that doesn't ask for ticks. SDL's dummy driver, which
+the tests use, can't wait for an event: there, SDL looks for one every millisecond itself. The state asks for ticks while a prefix key waits for the band of hints to open, which needs
 the time counted; while a check runs or a buffer is due for one; while a program runs, whose output comes at each pass; and
 while a pane shows colours guessed, which each tick reads more of.
 

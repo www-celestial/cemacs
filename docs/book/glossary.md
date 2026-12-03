@@ -205,7 +205,7 @@ the leader keys of Doom Emacs do. See [Keys](keys.md#the-global-keymap).
 
 ## Hook
 
-A function that an app gives the core, which calls it at a moment: Cemacs has `Idle`, `Saved` and `Moving`. Emacs has many,
+A function that an app gives the core, which calls it at a moment: Cemacs has `Idle`, `Saved`, `Moving` and `Wake`. Emacs has many,
 under the same name. The `Start` of the config is close to one, run once, after the files given at the start opened, as
 Emacs runs its `emacs-startup-hook` after the init files and the command line. See [Changing Cemacs](customising.md#hooks).
 

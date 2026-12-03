@@ -196,7 +196,15 @@ defn textEngine(sdlApi, ttfApi, loaded, created, renderer)
   result.Ok({Sdl: sdlApi, Ttf: ttfApi, Window: created, Renderer: renderer, Engine: engine, Font: loaded, Fonts: dict.Dict([{Key: "body", Value: loaded}]),
       Rect: c.Alloc(16), OutWidth: c.Alloc(4), OutHeight: c.Alloc(4), Event: c.Alloc(128),
       Objects: c.Alloc(16 + MaxTexts * 8), Images: c.Alloc(8 + MaxImages * 8), Masks: dict.Dict(), ImageBlocks: [], CurveBlocks: [], CurvesRetired: [], CurveUsed: 0, MaskTable: c.Alloc(8 + MaxSharedMasks * MaskEntry), CurveWrites: 0, Drawn: 0, Shaped: dict.Dict(), Made: 0,
-      IRect: c.Alloc(16), GeoBlocks: [], GeoUsed: 0, Turned: dict.Dict(), GraphImages: [], ImageUsed: 0, SrcRect: c.Alloc(16)})
+      IRect: c.Alloc(16), GeoBlocks: [], GeoUsed: 0, Turned: dict.Dict(), GraphImages: [], ImageUsed: 0, SrcRect: c.Alloc(16), Shown: missing,
+      Touched: touchBlock()})
+end
+
+defn touchBlock()
+  (** The block that says an image changed since the last frame, as ShowImage writes it: memory, so that every copy of the window sees it. *)
+  block = c.Alloc(8)
+  c.Set("i64", 0, 0, block)
+  block
 end
 
 defn AddFont(name, path, size, window, light = false)
@@ -526,8 +534,13 @@ defn Image(width, height, window)
   result.Ok({Image: {Width: width, Height: height, Pixels: pixels, Texture: texture}, Window: next})
 end
 
-(** Sends the pixels of an image to the screen's memory. *)
-ShowImage(picture, window) = checked(window.Sdl.UpdateTexture(picture.Texture, missing, picture.Pixels, picture.Width * 4), window)
+defn ShowImage(picture, window)
+  (** Sends the pixels of an image to the screen's memory. The next pass of Run draws a frame, even if its commands are those of the frame before. *)
+  if dict.Has("Touched", window)
+    c.Set("i64", 0, 1, window.Touched)
+  end
+  checked(window.Sdl.UpdateTexture(picture.Texture, missing, picture.Pixels, picture.Width * 4), window)
+end
 
 defn FillImage(f, picture, window)
   (** Writes f(x, y), a pixel from rgba, everywhere in an image, and shows it. *)
@@ -770,10 +783,27 @@ defn Draw(commands, window)
 end
 
 defn Frame(commands, window)
-  (** Draws and shows one frame, and returns the window. *)
+  (** Draws and shows one frame, and returns the window, which keeps the commands: see Run. *)
   drawn = Draw(commands, window)
   checked(drawn.Sdl.Present(drawn.Renderer), drawn)
+  drawn.Shown = commands
+  if dict.Has("Touched", drawn)
+    c.Set("i64", 0, 0, drawn.Touched)
+  end
   drawn
+end
+
+(** Has an image changed since the last frame, by ShowImage? A window from before this field: never. *)
+touched(window) = dict.Has("Touched", window) and c.Get("i64", 0, window.Touched) != 0
+
+defn redrawn(commands, window, forced)
+  (** The frame of the commands, {Window, Drew}: drawn if forced, if an image changed, or if they are not those of the last frame; else nothing is drawn,
+      the screen already shows them. A pass that changed nothing on the screen costs no drawing and no wait for the screen. *)
+  if not forced and not touched(window) and value.Equal(commands, dict.GetOr("Shown", missing, window))
+    {Window: window, Drew: false}
+  else
+    {Window: Frame(commands, window), Drew: true}
+  end
 end
 
 defn TextSize(words, window, font = "body")
@@ -887,56 +917,82 @@ defn applied(update, progress, event)
   end
 end
 
-(** Does the state ask for frames of its own? With no moving, it never does. *)
+(** Does the state ask for ticks? With no moving, it never does. *)
 stillMoving(moving, state) = if value.IsMissing(moving) false else moving(state) end
 
-defn moved(progress, update, view, window, last)
-  (** One pass of a state that moves: a tick of the time since the last pass, at most 0.05 s so that nothing jumps after a pause,
-      then a frame. Gives {State, Stopped, Window, Last}. Then the other fibers run: a sleep of a microsecond, as in rest, so that
-      Cesia looks at what is ready to read, as the answers of a session; sys.Sleep(0) only lets those run that are ready already,
-      and an answer would wait for 256 of them. *)
-  now = sys.Now()
-  ticked = applied(update, progress, {Kind: "tick", Seconds: list.Min(now - last, 0.05)})
-  drawn = if ticked.Stopped window else Frame(view(ticked.State), window) end
-  sys.Sleep(0.000001)
-  {State: ticked.State, Stopped: ticked.Stopped, Window: drawn, Last: now}
+defn nextTick(moving, wake, state)
+  (** The seconds after the last update at which a state wants its next tick: missing for a state that doesn't move, 0 for at once, at every pass, which
+      is all there is with no wake. *)
+  if not stillMoving(moving, state)
+    return missing
+  end
+  w = if value.IsMissing(wake) 0.0 else wake(state) end
+  if value.IsMissing(w) 0.0 else list.Max(0.0, w) end
 end
 
 (** How long a still window waits in SDL for an event, in ms, at most: then the other fibers get their turn again. A function, as a variable added under
     --watch would be read before it has a value. *)
 RestMs() = 250
 
-defn rest(window)
-  (** Sleeps until an event comes, in SDL, which the system wakes, and RestMs() at most; then the other fibers run. The event stays in SDL's queue for
-      the next pass: SDL_WaitEventTimeout with no block to fill only looks. A sleep of a microsecond, not of 0, lets Cesia wake the fibers whose time
-      has come: sys.Sleep(0) only lets those run that are ready already. *)
-  _ = window.Sdl.Wait(missing, RestMs())
+(** How long a pass of a moving window that drew nothing waits in SDL for an event, in ms, at most: the time of a frame at 60 per second. *)
+FrameMs() = 16
+
+defn pause(window, ms)
+  (** Sleeps until an event comes, in SDL, which the system wakes, and ms at most; then the other fibers run. The event stays in SDL's queue for the next
+      pass: SDL_WaitEventTimeout with no block to fill only looks. A sleep of a microsecond, not of 0, lets Cesia wake the fibers whose time has come:
+      sys.Sleep(0) only lets those run that are ready already, and an answer, as one of a session, would wait for 256 of them. *)
+  _ = window.Sdl.Wait(missing, ms)
   sys.Sleep(0.000001)
 end
 
-defn step(state, update, view, window, moving, last)
-  (** The loop of run: reads the events, updates the state, draws when something happened or moves, and calls itself again.
-      An event about the window draws too, even if the program has no use for it. Under Wayland, the frame around a window applies
-      only with its next frame, and until then the shadow of that frame takes the mouse: a window waiting for input would never get it. *)
+(** Is one of these events about the window, which draws a frame even if the program has no use for it? *)
+aboutWindow(events) = list.Any([event.Kind == "window" for event in events])
+
+defn step(state, update, view, window, moving, wake, last)
+  (** The loop of run: reads the events, updates the state, draws when something happened or moves, waits, and calls itself again. last is the time of
+      the last update, by a tick or an event. A state that moves gets a tick when the one it wants is due, and in each pass that brings it events, before
+      them: the tick says how much time passed, and a key after it starts the count again. Its Seconds are the time since the last update, at most 0.05 s
+      for a state that wants a tick at every pass, so that nothing jumps after a pause, the whole of it for one that asked to wait. A frame whose commands
+      are those on the screen is not drawn again: a key that changes nothing, a tick that only counts time cost no frame. An event about the window draws,
+      even if the program has no use for it: under Wayland, the frame around a window applies only with its next frame, and until then the shadow of
+      that frame takes the mouse, so a window waiting for input would never get it. Then the loop sleeps in SDL until an event comes, or the next tick is
+      due, or RestMs() for a state that doesn't move; a state that wants a tick at every pass waits only after a pass that drew nothing, FrameMs(), so
+      that it doesn't spin. *)
   happened = waiting(window, [])
-  progress = list.Reduce((p, event) -> applied(update, p, event), {State: state, Stopped: false}, list.Filter(forProgram, happened))
+  mine = list.Filter(forProgram, happened)
+  now = sys.Now()
+  due = nextTick(moving, wake, state)
+  (* A millisecond early is due: SDL's wait ends to the millisecond, and a pass to wait for the rest would cost more than it gives. *)
+  ticking = value.IsSome(due) and (value.Len(mine) > 0 or now - last >= due - 0.001)
+  start = {State: state, Stopped: false}
+  ticked = if ticking applied(update, start, {Kind: "tick", Seconds: if due > 0.0 now - last else list.Min(now - last, 0.05) end}) else start end
+  progress = list.Reduce((p, event) -> applied(update, p, event), ticked, mine)
   if progress.Stopped
-    progress.State
-  else if stillMoving(moving, progress.State)
-    pass = moved(progress, update, view, window, last)
-    if pass.Stopped pass.State else step(pass.State, update, view, pass.Window, moving, pass.Last) end
-  else
-    drawn = if value.Len(happened) > 0 Frame(view(progress.State), window) else window end
-    rest(drawn)
-    step(progress.State, update, view, drawn, moving, sys.Now())
+    return progress.State
   end
+  updated = if ticking or value.Len(mine) > 0 now else last end
+  shown = if ticking or value.Len(happened) > 0 redrawn(view(progress.State), window, aboutWindow(happened)) else {Window: window, Drew: false} end
+  next = nextTick(moving, wake, progress.State)
+  if value.IsMissing(next)
+    pause(shown.Window, RestMs())
+  else if next > 0.0
+    pause(shown.Window, list.Min(RestMs(), list.Max(1, WholeNumber((updated + next - sys.Now()) * 1000.0 + 0.5))))
+  else if shown.Drew
+    sys.Sleep(0.000001)
+  else
+    pause(shown.Window, FrameMs())
+  end
+  step(progress.State, update, view, shown.Window, moving, wake, updated)
 end
 
-(** Calls Update(event, state) for each event, and view(state) when something happened, until update gives missing.
-    Gives the last state. A still program sleeps in SDL until the next event, and the other fibers run after each event, and every RestMs() at least. While moving(state) is true, update also gets {Kind: "tick", Seconds}
-    before each frame, and a frame is drawn at every pass; a still program draws nothing. With vsync, a frame can hold other
-    fibers back for up to its own length. *)
-Run(state, update, view, window, moving = missing) = step(state, update, view, Frame(view(state), window), moving, sys.Now())
+(** Calls Update(event, state) for each event, and view(state) when something happened, until update gives missing. Gives the last state. A frame is
+    drawn when its commands differ from those on the screen, after an event about the window, or after ShowImage. A still program sleeps in SDL until
+    the next event, and the other fibers run after each event, and every RestMs() at least. While moving(state) is true, update also gets
+    {Kind: "tick", Seconds}, before the events of a pass, and view(state) is read after: at every pass, or, with wake, a function that gives the seconds
+    after the last update at which the state wants its next tick, 0 for at once, when they have passed, the loop sleeping in SDL until then. Seconds is
+    the time since the last update: at most 0.05 for a tick at every pass, the whole wait for one asked by wake. A pass that changes nothing on the
+    screen waits in SDL, FrameMs() at most. With vsync, a frame can hold other fibers back for up to its own length. *)
+Run(state, update, view, window, moving = missing, wake = missing) = step(state, update, view, Frame(view(state), window), moving, wake, sys.Now())
 
 defn Close(window)
   (** Closes the window and frees everything it took. *)
@@ -967,6 +1023,9 @@ defn Close(window)
   end
   if dict.Has("SrcRect", window)
     c.Free(window.SrcRect)
+  end
+  if dict.Has("Touched", window)
+    c.Free(window.Touched)
   end
   if dict.Has("IRect", window)
     c.Free(window.IRect)

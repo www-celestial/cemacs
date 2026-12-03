@@ -151,15 +151,31 @@ defn Saved(state)
   s
 end
 
-(** Does the check need ticks: one runs, or a buffer is due? *)
+(** Does the check need ticks: one runs, or a buffer is due? Wake tells when. *)
 Moving(state) = not value.IsMissing(Running(state)) or due(state) > 0
 
+defn Wake(delay, state)
+  (** The seconds until the check needs a tick: commands.PollSeconds() while one runs, to look for its end; the rest of delay, the seconds with no key
+      before a check starts, while a buffer is due; else missing. So a check costs no pass of the editor while it waits, and one each PollSeconds() while
+      it runs.
+
+        Wake(0.5, {Checking: missing, Buffers: [text.Of("", "a.txt")], Current: 1}) --> missing *)
+  if not value.IsMissing(Running(state))
+    return commands.PollSeconds()
+  end
+  if due(state) > 0 list.Max(0.0, delay - commands.Still(state)) else missing end
+end
+
 defn Hooked(config)
-  (** A config with the hooks of the check, which the core calls: Idle, after the CheckDelay of the config, Saved and Moving. *)
+  (** A config with the hooks of the check, which the core calls: Idle, after the CheckDelay of the config, Saved and Wake, over the Moving and the Wake
+      it has. *)
   c = config
+  moving = dict.GetOr("Moving", s -> false, config)
+  wake = dict.GetOr("Wake", s -> missing, config)
   c.Idle = s -> Idle(config.CheckDelay(), s)
   c.Saved = Saved
-  c.Moving = Moving
+  c.Moving = moving
+  c.Wake = s -> commands.Earliest(wake(s), Wake(config.CheckDelay(), s))
   c
 end
 

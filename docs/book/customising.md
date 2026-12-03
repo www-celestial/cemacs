@@ -203,7 +203,7 @@ The editor runs on a config, a record of functions that [emacs.Config] makes, [c
 | `TabText`, `WheelLines`, `ScrollMargin`, `DragZone`, `FontSize`, `HintDelay`, `CheckDelay`, `DeleteToTrash`, `Theme`, `Window` | the settings |
 | `Start` | what the editor does once at its start |
 | `Options` | the options of the command line that the apps take, as `--app` of the cells: see [Install](install.md#starting-it) |
-| `Idle`, `Saved`, `Moving`, `Settle` | the hooks, which [check.Hooked] and [notebook.Hooked] add: see below |
+| `Idle`, `Saved`, `Moving`, `Wake`, `Settle` | the hooks, which [check.Hooked] and [notebook.Hooked] add: see below |
 
 Each field is a function, and so is the config itself: the state of the editor holds the function `Config`, and calls it each
 time it needs a key or a setting, two or three times for a key. That is what makes a change apply at the next key under
@@ -397,10 +397,11 @@ An app that needs to hear of time, or of saves, as the check does, goes through 
 |---|---|
 | `Idle(state)` | at each tick, the event that counts time, with [commands.Still] telling the seconds since the last key |
 | `Saved(state)` | after each save |
-| `Moving(state)` | at each pass of the loop: true asks for ticks, and for a frame at each one |
+| `Moving(state)` | at each pass of the loop: true asks for a tick at every pass, about 60 a second at most, as an animation needs; a tick that changes what the screen shows draws a frame, one that doesn't draws nothing |
+| `Wake(state)` | at each pass of the loop: the seconds until the app needs its next tick, 0 for at once, or `missing` for none; the editor sleeps until the earliest, as the check does for its delay, so a wait costs nothing |
 | `Settle(state)` | after each event, before the screen follows: what an app derives from the buffers, made right before the frame, as the cells make again the fold of a file shown as an app |
 
-[check.Hooked] sets the first three, and [notebook.Hooked] `Settle` too. A config without them has hooks that do nothing. To add your own beside those of the check,
+[check.Hooked] sets `Idle`, `Saved` and `Wake`, and [notebook.Hooked] `Moving` and `Settle` too. A config without them has hooks that do nothing. To add your own beside those of the check,
 wrap them, so that both run:
 
 ```cesia
@@ -422,9 +423,12 @@ value.IsFunction(WithMine(check.Hooked(emacs.Config(mine))).Idle) --> true
 `Changed` then gives `WithMine(config)`: the config it gets has the hooks of the check already, which `before` keeps.
 [Recipes](recipes.md#something-after-each-save) wraps `Saved` the same way.
 
-Ask for ticks only while there is something to wait for: an editor whose `Moving` is false draws nothing until the next
-event, and sleeps until it comes. A fiber of your own runs then only every 250 milliseconds, the longest the editor sleeps:
-ask for ticks while it has work.
+Ask for ticks only while there is something to wait for: an editor whose `Moving` is false and whose `Wake` is `missing`
+draws nothing until the next event, and sleeps until it comes. To wait for a time, give `Wake` the seconds left, as
+[check.Wake] gives what is left of the delay, rather than `Moving` true at every pass; to wait for a fiber of your own, give
+[commands.PollSeconds] while it works, and `Wake` puts a tick there. Join yours to the one already there with
+[commands.Earliest], as `Moving` joins with `or`. A fiber runs only while the editor doesn't sleep in SDL, so with nothing
+asked it runs only every 250 milliseconds, the longest the editor sleeps.
 
 ## Reloading Cemacs while it runs
 

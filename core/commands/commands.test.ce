@@ -16,6 +16,7 @@ use std/cesia
 use std/dict
 use std/fiber
 use std/list
+use std/math
 use std/result
 use std/value
 
@@ -827,6 +828,13 @@ isHintsWaitAgainInAGroup() = value.Len(ticked(6, 0.1, press.Press(["C-c"], state
 isHintsDrawn() = value.Len(list.Filter(c -> c.Kind == "text" and c.Text == "+files", view.View(ticked(6, 0.1, press.Press(["C-c"], stateOf("")))))) == 1
 isHintsGoneAfterTheCommand() = value.Len(list.Filter(c -> c.Kind == "text" and c.Text == "+files", view.View(press.Press(["f", "s"], ticked(6, 0.1, press.Press(["C-c"], stateOf(""))))))) == 0
 isNoTickWithoutKeys() = value.Len(ticked(3, 0.5, stateOf("")).Hints) == 0 and not commands.Moving(ticked(3, 0.5, stateOf("")))
+
+(* Wake: the editor sleeps until the band of hints is due, rather than ticking at each pass; nothing to wait for, no wake. *)
+near(a, b) = value.IsSome(a) and math.Abs(a - b) < 0.000001
+isWakeAtTheHintDelay() = near(commands.Wake(press.Press(["C-c"], stateOf(""))), 0.5) and near(commands.Wake(ticked(2, 0.1, press.Press(["C-c"], stateOf("")))), 0.3)
+isWakeNeverWhenStill() = value.IsMissing(commands.Wake(stateOf(""))) and value.IsMissing(commands.Wake(ticked(6, 0.1, press.Press(["C-c"], stateOf("")))))
+isEarliest() = value.IsMissing(commands.Earliest(missing, missing)) and commands.Earliest(missing, 0.5) == 0.5 and commands.Earliest(0.2, missing) == 0.2 and
+  commands.Earliest(0.7, 0.2) == 0.2
 
 (* ---- Running a program, without one: the commands that need it say so; the breakpoints stay in the state. *)
 

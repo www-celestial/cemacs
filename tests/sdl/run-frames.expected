@@ -1,0 +1,5 @@
+left 0
+frames 4
+waited true
+Ok("ran")
+exit 0

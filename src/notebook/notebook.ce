@@ -5613,7 +5613,24 @@ defn tick(state)
   s = viewing(s)
   k = s.Current
   s = widened(k, s)
-  if k <= value.Len(s.Buffers) and (commands.Still(s) >= 0.5 or not dict.Has("CellsSeen", s.Buffers[k])) rested(k, moved(k, s)) else s end
+  if k <= value.Len(s.Buffers) and (commands.Still(s) >= RestDelay() or not dict.Has("CellsSeen", s.Buffers[k])) rested(k, moved(k, s)) else s end
+end
+
+(** The seconds with no key after which the text of a buffer rests, and its cells are read again: see rested. *)
+RestDelay() = 0.5
+
+defn Wake(state)
+  (** The seconds until the current buffer rests, when its cells are to be read again: at once for one never read, the rest of RestDelay() for one
+      whose text changed since, missing for one read in this version or that is no file of Cesia. The tick then is the one the cells need. *)
+  k = state.Current
+  if k > value.Len(state.Buffers)
+    return missing
+  end
+  b = state.Buffers[k]
+  if not runsCesia(b) or dict.GetOr("CellsSeen", -1, b) == b.Version
+    return missing
+  end
+  if dict.Has("CellsSeen", b) list.Max(0.0, RestDelay() - commands.Still(state)) else 0.0 end
 end
 
 defn rested(k, state)
@@ -5670,13 +5687,15 @@ defn Closing(k, state)
 end
 
 defn Hooked(config)
-  (** A config with the hooks of the cells over those it has, as the check's: at each tick, its Idle then the cells'; it moves while either needs; before a
+  (** A config with the hooks of the cells over those it has, as the check's: at each tick, its Idle then the cells'; it moves while either needs, and
+      wakes at the earlier of the two; before a
       buffer closes, its session ends; after each event, its Settle then the cells', which keep the fold of each file shown as an app; at the start, its
       Start then the cells', which show the files of cells as apps with --app, one of its Options. *)
   c = config
   idle = dict.GetOr("Idle", s -> s, config)
   saved = dict.GetOr("Saved", s -> s, config)
   moving = dict.GetOr("Moving", s -> false, config)
+  wake = dict.GetOr("Wake", s -> missing, config)
   closing = dict.GetOr("Closing", (k, s) -> s, config)
   settle = dict.GetOr("Settle", s -> s, config)
   start = dict.GetOr("Start", s -> s, config)
@@ -5684,6 +5703,7 @@ defn Hooked(config)
   c.Idle = s -> tick(idle(s))
   c.Saved = saved
   c.Moving = s -> moving(s) or Moving(s)
+  c.Wake = s -> commands.Earliest(wake(s), Wake(s))
   c.Closing = (k, s) -> closing(k, Closing(k, s))
   c.Settle = s -> appsKept(settle(s))
   c.Start = s -> appStarted(start(s))

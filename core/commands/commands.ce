@@ -1363,17 +1363,41 @@ end
 
 (* ---- Keys and events *)
 
-(** Does the editor need frames of its own? Only while keys wait for the next one and their hints aren't shown yet, or while an app waits for time to
-    pass, as a check does: the ticks count the time; while a program runs, since they read what it writes; and while a pane shows colors guessed, since
-    each tick reads more of the exact ones. *)
-Moving(state) = (state.Pending != "" and value.Len(hintsOf(state)) == 0) or hooks(state).Moving(state) or running(state) or view.Colouring(state)
+(** Does the editor need ticks? Only while keys wait for the next one and their hints aren't shown yet, or while an app waits for time to pass, as a
+    check does: the ticks count the time; while a program runs, since they read what it writes; and while a pane shows colors guessed, since each tick
+    reads more of the exact ones. Wake tells when the next one is due. *)
+Moving(state) = value.IsSome(Wake(state))
+
+defn Wake(state)
+  (** The seconds until the editor needs its next tick, 0 for at once, or missing for none, which sdl.Run reads as its wake, so that a wait costs no pass:
+      at once while a program runs, while a pane shows colors guessed, or while the Moving of an app holds, as one that draws an animation; else the
+      earliest of the rest of the HintDelay of pending keys whose hints aren't shown, and of the Wake of the apps, as the check's, which waits for its
+      CheckDelay and then looks at the check that runs every PollSeconds. *)
+  h = hooks(state)
+  if running(state) or view.Colouring(state) or h.Moving(state)
+    return 0.0
+  end
+  hint = if state.Pending != "" and value.Len(hintsOf(state)) == 0 list.Max(0.0, config(state).HintDelay() - waitedOf(state)) else missing end
+  Earliest(hint, h.Wake(state))
+end
+
+(** The earlier of two waits in seconds, either of which may be missing for none: what an app's Wake gives with the one before it.
+
+      Earliest(missing, 0.5) --> 0.5
+      Earliest(0.2, 0.5) --> 0.2 *)
+Earliest(a, b) = if value.IsMissing(a) b else if value.IsMissing(b) a else list.Min(a, b) end
+
+(** The seconds between two looks at the answer of a process that runs, as a check: about 20 a second, which no one sees wait. *)
+PollSeconds() = 0.05
 
 defn hooks(state)
-  (** What an app adds to the config to hear of time and saves, as src/check does: Idle(state) at each tick, Saved(state) after a save, and Moving(state),
-      whether it needs ticks. A config without them has hooks that do nothing. *)
-  match config(state)
-    {Idle: idle, Saved: done, Moving: moving} -> {Idle: idle, Saved: done, Moving: moving}
-    else -> {Idle: s -> s, Saved: s -> s, Moving: s -> false}
+  (** What an app adds to the config to hear of time and saves, as src/check does: Idle(state) at each tick, Saved(state) after a save, Moving(state),
+      whether it needs a tick at every pass, and Wake(state), the seconds until its next tick, 0 for at once, or missing. A config without them has hooks
+      that do nothing, and one with Moving but no Wake, made before it, waits for nothing. *)
+  c = config(state)
+  match c
+    {Idle: idle, Saved: done, Moving: moving} -> {Idle: idle, Saved: done, Moving: moving, Wake: dict.GetOr("Wake", s -> missing, c)}
+    else -> {Idle: s -> s, Saved: s -> s, Moving: s -> false, Wake: s -> missing}
   end
 end
 

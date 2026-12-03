@@ -43,3 +43,14 @@ isAloneReplacesUntitled() = (s -> value.Len(s.Buffers) == 1 and view.BufferName(
 isAfterFiles() = (s -> value.Len(s.Buffers) == 3 and view.BufferName(s.Buffers[3]) == "*scratch*" and s.Current == 1)(scratch.WithScratch(fresh,
   view.Start([text.Of("a", "a.ce"), text.Of("b", "b.ce")], look, {Width: 8, Height: 19}, 800, 600)))
 isAfterTypedUntitled() = value.Len(scratch.WithScratch(fresh, view.Start([text.Of("mine", missing)], look, {Width: 8, Height: 19}, 800, 600)).Buffers) == 2
+
+(* Wake: a *scratch* that changed asks for its tick once KeepDelay() passed with no key, so that the editor sleeps until then; one kept asks for none. *)
+typed = scratch.WithScratch(text.InsertWords("x", fresh), view.Start([text.Of("", missing)], look, {Width: 8, Height: 19}, 800, 600))
+defn stillFor(seconds, s)
+  out = s
+  out.Still = seconds
+  out
+end
+isChangedWakesAfterTheDelay() = scratch.Wake(typed) == scratch.KeepDelay() and scratch.Wake(stillFor(0.25, typed)) == scratch.KeepDelay() - 0.25 and
+  scratch.Wake(stillFor(2.0, typed)) == 0.0
+isKeptWakesNever() = value.IsMissing(scratch.Wake(scratch.WithScratch(fresh, view.Start([text.Of("", missing)], look, {Width: 8, Height: 19}, 800, 600))))

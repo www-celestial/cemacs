@@ -100,7 +100,7 @@ defn Start(config)
   empty.Home = home
   empty.Options = line.Value.Options
   state = commands.Settled(begun(c, commands.OpenAll(line.Value.Files, empty)))
-  sdl.Run(state, commands.Update, view.View, window, moving = commands.Moving)
+  sdl.Run(state, commands.Update, view.View, window, moving = commands.Moving, wake = commands.Wake)
   sdl.Close(window)
   result.Ok(missing)
 end

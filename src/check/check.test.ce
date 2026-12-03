@@ -7,6 +7,7 @@ use src/ui
 use core/view
 use std/fiber
 use std/list
+use std/math
 use std/result
 use std/text as str
 use std/value
@@ -51,6 +52,27 @@ isWaitingBeforeTheDelay() = value.IsMissing(check.Running(check.Idle(0.5, stateO
 isDueMoves() = check.Moving(stateOf("x")) and not check.Moving(view.Start([text.Of("x", "a.txt")], look, cell, 800, 600))
 isSavedMakesDue() = check.IsDue(check.Saved(ended("x", result.Ok({Code: 0, Out: "", Err: ""}))).Buffers[1])
 isHooked() = value.IsFunction(check.Hooked(emacs.Config(emacs.Keys)).Idle) and value.IsFunction(check.Hooked(emacs.Config(emacs.Keys)).Saved)
+
+(* Wake: the time to the next tick that the check needs, so that the editor sleeps until then and a wait costs no pass. *)
+near(a, b) = value.IsSome(a) and math.Abs(a - b) < 0.000001
+defn stillFor(seconds, s)
+  out = s
+  out.Still = seconds
+  out
+end
+isDueWakesAfterTheDelay() = near(check.Wake(0.5, stateOf("x")), 0.5)
+isDueWakesForWhatIsLeft() = near(check.Wake(0.5, stillFor(0.3, stateOf("x"))), 0.2)
+isDueAfterTheDelayWakesAtOnce() = near(check.Wake(0.5, stillFor(0.8, stateOf("x"))), 0.0)
+isRunningWakesToLook() = near(check.Wake(0.5, withRunning(stateOf("x"))), commands.PollSeconds())
+isCheckedWakesNever() = value.IsMissing(check.Wake(0.5, ended("x", result.Ok({Code: 0, Out: "", Err: ""})))) and value.IsMissing(check.Wake(0.5, view.Start([text.Of("x", "a.txt")], look, cell, 800, 600)))
+isBigWakesNever() = value.IsMissing(check.Wake(0.5, bigChecked()))
+defn isHookedWakesAtTheEarlier()
+  (** The config's own Wake and the check's: the earlier of the two, either alone when the other is missing. *)
+  c = emacs.Config(emacs.Keys)
+  c.Wake = s -> 0.1
+  near(check.Hooked(c).Wake(stateOf("x")), 0.1) and near(check.Hooked(emacs.Config(emacs.Keys)).Wake(stateOf("x")), 0.5) and
+    value.IsMissing(check.Hooked(emacs.Config(emacs.Keys)).Wake(ended("x", result.Ok({Code: 0, Out: "", Err: ""}))))
+end
 
 marked() = ended("x\ny\nzzzz", result.Ok({Code: 1, Out: out, Err: ""}))
 at(s) = [s.Buffers[1].Cursor.Line, s.Buffers[1].Cursor.Column]

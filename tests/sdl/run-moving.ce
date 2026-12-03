@@ -29,7 +29,8 @@ defn view(state)
 end
 
 defn later()
-  sys.Sleep(0.1)
+  (* The quit comes after the 5 ticks: a pass that draws nothing, as these whose view stays the same, waits a frame, 16 ms, and one sleeps 0.07 s. *)
+  sys.Sleep(0.3)
   probe.PushQuit()
 end
 

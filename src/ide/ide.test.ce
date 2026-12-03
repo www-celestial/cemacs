@@ -42,6 +42,19 @@ lookup = {Program: "lookup", Do: "definition"}
 isAnErrorSaid() = answered(lookup, "{\"Error\": \"No name here.\"}", stateOf("x", "/p/a.ce")).Message == "No name here."
 isNotJsonSaid() = answered(lookup, "boom\n", stateOf("x", "/p/a.ce")).Message == "The program failed: boom"
 isAnswerEndsTheQuestion() = not ide.Moving(answered(lookup, "{}", stateOf("x", "/p/a.ce")))
+defn asking(state)
+  (** A state whose question waits for its program. *)
+  s = state
+  b = s.Buffers[s.Current]
+  s.Asking = {Request: lookup, Channel: fiber.Channel(), Path: b.Path, Version: b.Version, Line: b.Cursor.Line, Column: b.Cursor.Column}
+  s
+end
+(* Wake: a question that waits is looked at every commands.PollSeconds(), the editor asleep between; an answer ends the wake, and Moving stays for the
+   shell only. *)
+isAskingWakesToLook() = ide.Wake(asking(stateOf("x", "/p/a.ce"))) == commands.PollSeconds() and ide.Moving(asking(stateOf("x", "/p/a.ce")))
+isAnswerEndsTheWake() = value.IsMissing(ide.Wake(answered(lookup, "{}", stateOf("x", "/p/a.ce")))) and value.IsMissing(ide.Wake(stateOf("x", "/p/a.ce")))
+isHookedAsksNoTickToWait() = not stateOf("x", "/p/a.ce").Config().Moving(asking(stateOf("x", "/p/a.ce"))) and
+  stateOf("x", "/p/a.ce").Config().Wake(asking(stateOf("x", "/p/a.ce"))) == commands.PollSeconds()
 
 defn named(do, answer, state)
   (** A state whose question to the names has its answer, as tools/names.ce writes it, one line of JSON. *)
