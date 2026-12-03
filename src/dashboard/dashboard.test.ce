@@ -18,9 +18,8 @@ use std/value
 
 look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
 cell = {Width: 8, Height: 19}
-(** A config of keys with the hooks of the start screen, and a Saved that does nothing, as src/check gives one: the core calls the hooks of a config that
-    has the three. *)
-hooked(keys) = (c -> dict.Put("Saved", st -> st, c))(Hooked(emacs.Config(() -> keys)))
+(** A config of keys with the hooks of the start screen. *)
+hooked(keys) = Hooked(emacs.Config(() -> keys))
 (** The keys of Emacs, of the start screen and of help, as src/cemacs.ce merges them, with the hooks of the start screen. *)
 config() = hooked(help.WithHelp(dict.Merge(emacs.Keys(), Keys())))
 
@@ -184,6 +183,15 @@ isTimingMoves() = Moving(dict.Put("Launched", 1.0, dict.Put("Dashboard", dict.Pu
 isWakeAsNeeded() = (due -> Wake(startedUnchecked(moved())) == 0.0 and value.IsMissing(Wake(started())) and value.IsMissing(Wake(noted(["/p/a.ce"]))) and
   Wake(due) == list.Max(0.0, scratch.KeepDelay() - commands.Still(due)))(dict.Put("Dashboard", dict.Put("Path", "/d/recent.txt", Of(noted(["/p/a.ce"]))),
   noted(["/p/a.ce"])))
+(** The first tick after the first frame, which only the start screen asks for, runs its Idle alone, the screen completed; a config that asks for that
+    tick too, by its Wake or its Moving, has its Idle run as well, as every tick after does. *)
+idling(more) = Hooked(dict.Merge(emacs.Config(() -> moved()), more))
+withConfig(c, state) = dict.Put("Config", () -> c, state)
+idled(state) = dict.GetOr("Idled", false, state)
+isAloneTick() = (idle -> (first -> not idled(first) and str.Contains("C-c f f", wordsOf(first)) and idled(ticked(first)) and
+  idled(ticked(withConfig(idling({Idle: idle, Wake: st -> 0.0}), startedUnchecked(moved())))) and
+  idled(ticked(withConfig(idling({Idle: idle, Moving: st -> true}), startedUnchecked(moved())))))(
+  ticked(withConfig(idling({Idle: idle}), startedUnchecked(moved())))))(st -> dict.Put("Idled", true, st))
 
 (* ---- The setting *)
 
