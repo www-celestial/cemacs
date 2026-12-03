@@ -1,0 +1,280 @@
+(** Auto-save, as Emacs's auto-save-mode: the text of each file changed and not saved is written now and then to a file of its own, in a folder of
+    the person's alone, so that a crash, of Cemacs or of the machine, loses at most the last seconds. Opening a file whose auto-save is newer than the
+    file says so, and RecoverThisFile, by M-x, takes it back. A save, and the close of a buffer whose changes the person chose to lose, remove the
+    auto-save of this session. *)
+use core/commands
+use core/files
+use core/lists
+use core/text
+use core/view
+use src/rope
+use src/scratch
+use std/date
+use std/dict
+use std/list
+use std/math
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+(** The seconds with no key after which a change is written. Cemacs writes only in such a pause, never between two keys, where Emacs writes after 300
+    keys too: so no key waits for a write, but while the keys come with no pause, the auto-save waits. *)
+Delay() = 5.0
+
+(** The longest name of a file that a system takes, in bytes: a longer auto-save name ends in a hash of the path. *)
+longest() = 255
+
+(** The folder of the auto-saves in the folder of the person's data, as scratch.Folder finds it, or missing with none.
+
+      FolderOf("/x", "/home/a") --> "/x/cemacs/autosave"
+      FolderOf(missing, missing) --> missing *)
+FolderOf(xdg, home) = (f -> if value.IsMissing(f) missing else "$f/autosave" end)(scratch.Folder(xdg, home))
+
+defn hash(words)
+  (** FNV-1a on 32 bits of the bytes of the words, in 8 hex digits: what tells apart two long paths that end alike. *)
+  h = 2166136261
+  for b in str.Bytes(words)
+    h = math.Mod(math.BitXor(h, b) * 16777619, 4294967296)
+  end
+  str.Join("", [(d -> str.Slice(d + 1, d + 1, "0123456789abcdef"))(math.Mod(math.BitShift(h, -4 * k), 16)) for k in [7, 6, 5, 4, 3, 2, 1, 0]])
+end
+
+defn NameOf(path)
+  (** The name of the auto-save of the file at path, a path from the root, as Emacs makes it in a folder of its own: each ! doubled, each / a !, between
+      two #. A name longer than a system takes keeps its end, after a hash of the whole path.
+
+        NameOf("/home/a/x.ce") --> "#!home!a!x.ce#"
+        NameOf("/a/b!c") --> "#!a!b!!c#"
+        str.ByteLength(NameOf("/$(str.Repeat(300, "a"))")) --> 255 *)
+  name = "#$(str.Replace("/", "!", str.Replace("!", "!!", path)))#"
+  size = str.ByteLength(name)
+  if size <= longest()
+    return name
+  end
+  (* The end that fits after # and 8 digits and -, from the first byte that starts a character, not the middle of one. *)
+  tail = str.ByteSlice(size - (longest() - 10) + 1, size, name)
+  start = list.First([k for k in 1..4 if str.Byte(k, tail) < 128 or str.Byte(k, tail) >= 192])
+  "#$(hash(path))-$(str.ByteSlice(start, str.ByteLength(tail), tail))"
+end
+
+(** The path from the root of a path that may be from the working folder, pwd.
+
+      Absolute("src/x.ce", "/home/a") --> "/home/a/src/x.ce"
+      Absolute("/x/../y.ce", "/home/a") --> "/y.ce" *)
+Absolute(path, pwd) = files.Normal(if str.StartsWith("/", path) or value.IsMissing(pwd) path else "$pwd/$path" end)
+
+(** Is a buffer the text of a file, which auto-save keeps? Not a list, nor a buffer with no file, as *scratch*, which keeps its text itself. *)
+isFile(b) = not lists.IsList(b) and value.IsText(b.Path)
+
+defn pathOf(b, state)
+  (** The auto-save of a buffer of a file, for its path now, in the folder that the AutosaveFolder of the config gives, else in FolderOf the person's
+      folder of data; or missing for a person with none. The config of a test or of a shot gives a folder of its own, never the person's. *)
+  folder = commands.Setting("AutosaveFolder", () -> FolderOf(sys.Env("XDG_DATA_HOME"), sys.Env("HOME")), state)
+  if value.IsMissing(folder)
+    return missing
+  end
+  "$folder/$(NameOf(if str.StartsWith("/", b.Path) files.Normal(b.Path) else Absolute(b.Path, sys.Env("PWD")) end))"
+end
+
+(** Did this session write an auto-save of the buffer, which a save or a close removes? *)
+written(b) = value.IsSome(dict.GetOr("Autosaved", missing, b))
+
+(** Has the buffer changed since its last auto-save, or since it was read? *)
+changed(b) = text.IsModified(b) and b.Version != dict.GetOr("AutosavedAt", b.Saved, b)
+
+(** Has a buffer a write to do, or an auto-save to remove once its text is back to the file's, as undo brings it? *)
+due(b) = isFile(b) and (changed(b) or (written(b) and not text.IsModified(b)))
+
+(** The seconds until a buffer of a file that changed is auto-saved, Delay() with no key, or missing when none waits: the tick the editor needs then. *)
+Wake(state) = if list.Any([due(b) for b in state.Buffers]) list.Max(0.0, Delay() - commands.Still(state)) else missing end
+
+defn Write(path, words)
+  (** Writes the words to the auto-save at path, in its folder, made the person's alone: through a new file, the person's alone too, on the disk before it
+      is renamed over the old one, so that a crash at any time leaves the old auto-save or the new one whole. Ok(missing) or an Err. *)
+  folder = files.FolderOf(path)
+  sys.Mkdir(folder, private = true)?
+  fresh = files.MakeFresh(path, t -> sys.Write(t, words, sync = true, mode = 384, new = true))?
+  moved = sys.Rename(fresh, path)
+  if result.IsErr(moved)
+    _ = sys.Remove(fresh)
+  end
+  moved
+end
+
+defn Swept(folder, now)
+  (** Removes from the folder of the auto-saves the new files that a crash left there in the middle of a write, named as files.FreshName names them,
+      once they are an hour old, so that a write of another Cemacs running now keeps its own. Gives how many went. *)
+  names = result.UnwrapOr([], sys.List(folder))
+  gone = 0
+  for name in names
+    if str.StartsWith(".#cemacs-", name)
+      info = sys.Stat("$folder/$name")
+      if result.IsOk(info) and info.Value.IsFile and now - info.Value.Modified > 3600.0 and result.IsOk(sys.Remove("$folder/$name"))
+        gone = gone + 1
+      end
+    end
+  end
+  gone
+end
+
+defn kept(k, state)
+  (** The state with buffer k auto-saved, or its auto-save removed when its text is back to the file's. A failure is said once, until the text changes. *)
+  b = state.Buffers[k]
+  s = state
+  s.Buffers[k].AutosavedAt = b.Version
+  if not text.IsModified(b)
+    s.Buffers[k] = removed(s.Buffers[k])
+    return s
+  end
+  at = pathOf(b, state)
+  if value.IsMissing(at)
+    return s
+  end
+  if not dict.Has("AutosaveSwept", s)
+    s.AutosaveSwept = Swept(files.FolderOf(at), sys.Now())
+  end
+  wrote = Write(at, rope.Text(b.Rope))
+  if result.IsErr(wrote)
+    return commands.Say("$(view.BufferName(b)) can't be auto-saved: $(messageOf(wrote.Error))", s)
+  end
+  s.Buffers[k].Autosaved = at
+  s
+end
+
+(** The words of an Err of the system, a text or a record with a Message. *)
+messageOf(e) = if value.IsText(e) e else e.Message end
+
+defn Idle(state)
+  (** The state at a tick: each buffer of a file that changed auto-saved, once no key came for Delay() seconds. *)
+  if commands.Still(state) < Delay()
+    return state
+  end
+  s = state
+  for k in 1..value.Len(s.Buffers)
+    b = s.Buffers[k]
+    if due(b)
+      s = kept(k, s)
+    end
+  end
+  s
+end
+
+defn removed(b)
+  (** The buffer with the auto-save that this session wrote removed. *)
+  if written(b)
+    _ = sys.Remove(b.Autosaved)
+  end
+  c = b
+  c.Autosaved = missing
+  c
+end
+
+defn Saved(state)
+  (** The state after a save: the auto-save of each buffer saved removed, as Emacs's delete-auto-save-files does, when this session wrote it or took the
+      text back from it: the file holds that text now. *)
+  s = state
+  for k in 1..value.Len(s.Buffers)
+    b = s.Buffers[k]
+    if isFile(b) and not text.IsModified(b) and value.IsSome(dict.GetOr("Recovered", missing, b))
+      _ = sys.Remove(b.Recovered)
+      s.Buffers[k].Recovered = missing
+    end
+    if isFile(b) and written(b) and not text.IsModified(b)
+      s.Buffers[k] = removed(s.Buffers[k])
+    end
+  end
+  s
+end
+
+defn Closing(k, state)
+  (** The state before buffer k closes, its changes lost if it had any, since the person said so: the auto-save this session wrote removed, as Emacs's
+      kill-buffer does. An auto-save of an earlier session, which this one never wrote, stays for RecoverThisFile. *)
+  if not isFile(state.Buffers[k]) or not written(state.Buffers[k])
+    return state
+  end
+  s = state
+  s.Buffers[k] = removed(state.Buffers[k])
+  s
+end
+
+defn newer(b, at)
+  (** The time of the auto-save at, when it is newer than the file of the buffer, or there is no file, or missing. *)
+  saved = sys.Stat(at)
+  if result.IsErr(saved) or not saved.Value.IsFile
+    return missing
+  end
+  file = sys.Stat(b.Path)
+  if result.IsOk(file) and file.Value.Modified >= saved.Value.Modified
+    return missing
+  end
+  saved.Value.Modified
+end
+
+defn Looked(state)
+  (** The state after an event: the first time a buffer of a file is shown, if its auto-save is newer than the file, a message says so, as Emacs says it
+      when it visits the file. Each buffer is looked at once, so an event pays only a field read. *)
+  b = state.Buffers[state.Current]
+  if not isFile(b) or dict.Has("AutosaveLooked", b)
+    return state
+  end
+  s = state
+  s.Buffers[state.Current].AutosaveLooked = true
+  at = pathOf(b, state)
+  if value.IsMissing(at) or value.IsMissing(newer(b, at))
+    return s
+  end
+  commands.Say("$(view.BufferName(b)) has auto-save data; M-x RecoverThisFile to recover it", s)
+end
+
+defn RecoverThisFile(state)
+  (** Takes back the text of the auto-save of the current file, newer than the file, after a question, as Emacs's recover-this-file: the text of the buffer
+      becomes it, in one step of undo, and is not saved until C-x C-s. *)
+  b = state.Buffers[state.Current]
+  if not isFile(b)
+    return commands.Say("This buffer isn't a file.", state)
+  end
+  at = pathOf(b, state)
+  when = if value.IsMissing(at) missing else newer(b, at) end
+  if value.IsMissing(when)
+    return commands.Say("No auto-save of $(view.BufferName(b)) is newer than the file.", state)
+  end
+  d = date.Local(when)
+  hour = "$(str.PadLeft(2, "0", "$(d.Hour)")):$(str.PadLeft(2, "0", "$(d.Minute)"))"
+  k = state.Current
+  commands.Confirm("Recover the auto-save of $(view.BufferName(b)), from $(date.FormatDate(d)) $hour? (y or n)", (answer, s) -> recovered(k, at, answer, s), state)
+end
+
+defn recovered(k, at, answer, state)
+  (** The answer to RecoverThisFile: on y, the text of buffer k replaced by its auto-save, read as a file is read. *)
+  if answer != "y"
+    return state
+  end
+  read = files.ReadFile(at)
+  if result.IsErr(read)
+    return commands.Say(read.Error.Message, state)
+  end
+  s = state
+  s.Buffers[k] = text.Retyped(read.Value.Words, state.Buffers[k])
+  s.Buffers[k].Recovered = at
+  commands.Say("Recovered: C-x C-s saves it, C-/ takes it back.", s)
+end
+
+defn Hooked(config)
+  (** A config with auto-save over what it has: its Idle writes after the Idle of the config, its Wake is the earlier of the two, its Settle looks at each
+      new file after the config's, its Saved and its Closing remove the auto-saves of this session, and RecoverThisFile is one of its Commands, for M-x. *)
+  c = config
+  idle = dict.GetOr("Idle", s -> s, config)
+  wake = dict.GetOr("Wake", s -> missing, config)
+  settle = dict.GetOr("Settle", s -> s, config)
+  saved = dict.GetOr("Saved", s -> s, config)
+  closing = dict.GetOr("Closing", (k, s) -> s, config)
+  named = dict.GetOr("Commands", () -> dict.Dict(), config)
+  c.Idle = s -> Idle(idle(s))
+  c.Wake = s -> commands.Earliest(wake(s), Wake(s))
+  c.Settle = s -> Looked(settle(s))
+  c.Saved = s -> Saved(saved(s))
+  c.Closing = (k, s) -> closing(k, Closing(k, s))
+  c.Commands = () -> dict.Put("RecoverThisFile", RecoverThisFile, named())
+  c
+end

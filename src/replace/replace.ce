@@ -1,0 +1,354 @@
+(** Query replace, as Emacs's: M-% replaces words, C-M-% the matches of a pattern of std/regex, from the cursor to the end of the buffer, or inside its
+    selection, and asks at each place what to do. y or Space replaces it and goes to the next, n or Backspace leaves it, ! replaces it and all the rest
+    at once, . replaces it and stops, , replaces it and stays to show it, ^ goes back to the place before, u takes back the last replace and U all of
+    them, q or Enter stops, ? says the keys. Any other key with Ctrl or Alt stops and does what it does; C-g stops and says Quit.
+
+    Words fold the case of A to Z when they hold no capital, and a pattern when it holds none but after a backslash, as a search does; the text that
+    replaces then takes the case of what it replaces, as in Emacs: FOO gives BAR, Foo gives Bar. With a pattern, $1 to $9 in the new text stand for its
+    groups, $0 for the whole match and $$ for a dollar, as in regex.Replace; ^ and $ hold at each line. Each replace is one step of undo, ! makes one
+    step of all it replaces. An empty answer to the first question replaces again as the last replace of its kind did. *)
+use core/commands
+use core/lists
+use core/text
+use src/rope
+use std/dict
+use std/list
+use std/regex
+use std/text as str
+use std/value
+
+(** The keys of replace: M-% and C-M-% as in Emacs, and in the group of search, C-c s q and C-c s Q. *)
+Keys() = {"M-%": QueryReplace, "C-M-%": QueryReplaceRegexp, "C-c s q": QueryReplace, "C-c s Q": QueryReplaceRegexp}
+
+(** M-%: replaces words, asking at each place; see the top of this file. *)
+QueryReplace(state) = asked(false, state)
+
+(** C-M-%: replaces the matches of a pattern of std/regex, asking at each place; see the top of this file. *)
+QueryReplaceRegexp(state) = asked(true, state)
+
+current(state) = state.Buffers[state.Current]   (** The buffer being edited. *)
+
+defn put(b, state)
+  (** The state with b as the buffer being edited. *)
+  s = state
+  s.Buffers[state.Current] = b
+  s
+end
+
+lastKey(regexp) = if regexp "LastRegexpReplace" else "LastReplace" end   (** Where the state keeps the last replace of a kind. *)
+
+kindOf(regexp) = if regexp "Query replace regexp" else "Query replace" end   (** The first words of the questions. *)
+
+defn asked(regexp, state)
+  (** The question of what to replace, with the last replace of its kind as the default. A list has nothing to replace. *)
+  if lists.IsList(current(state))
+    return commands.Say("A list has no text to replace.", state)
+  end
+  last = dict.GetOr(lastKey(regexp), missing, state)
+  label = if value.IsMissing(last) "$(kindOf(regexp)): " else "$(kindOf(regexp)) (default $(last.From) → $(last.With)): " end
+  commands.Ask(label, "", (from, s) -> fromAsked(from, regexp, s), state)
+end
+
+defn fromAsked(from, regexp, state)
+  (** The question of the new text, once what to replace is known; with no answer, the last replace of the kind again. A pattern that can't be read
+      says why. *)
+  if from == ""
+    last = dict.GetOr(lastKey(regexp), missing, state)
+    return if value.IsMissing(last) commands.Say("Nothing to replace.", state) else started(last.From, last.With, regexp, state) end
+  end
+  bad = if regexp commands.PatternError(from) else missing end
+  if value.IsSome(bad)
+    return commands.Say("Bad pattern: $bad.", state)
+  end
+  commands.Ask("$(kindOf(regexp)) $from with: ", "", (with, s) -> started(from, with, regexp, s), state)
+end
+
+defn started(from, with, regexp, state)
+  (** The replace of from by with from the cursor to the end, or inside the selection, at its first place: {From, With, Regexp, Fold, Pattern, At, the
+      byte where the next place is looked for, End, the byte it stops at or missing for the end, Count, the places replaced, Found, the place shown,
+      {Start, End, Match}, Replaced, true when it shows the new text, after , or ^, Last, that text {Start, End}, Steps, see answered, Backs, how many
+      steps ^ went back, and Text, the text a pattern reads, of the buffer's version TextOf}. *)
+  s = dict.Put(lastKey(regexp), {From: from, With: with}, state)
+  b = current(s)
+  e = text.Selection(b)
+  inside = value.IsSome(e) and e.First != e.Last
+  at = text.ByteOf(if inside e.First else b.Cursor end, b)
+  stop = if inside text.ByteOf(e.Last, b) else missing end
+  fold = if regexp commands.FoldsPattern(from) else commands.Folds(from) end
+  b.Mark = missing
+  b.Origin = ""
+  session = {From: from, With: with, Regexp: regexp, Fold: fold, Pattern: if regexp commands.PatternOf(from) else from end, At: at, End: stop, Count: 0,
+    Found: missing, Replaced: false, Last: missing, Steps: [], Backs: 0, Text: "", TextOf: -1}
+  next(session, put(b, s))
+end
+
+defn found(session, state)
+  (** {Session, Place}: the next place from the byte At of the session, {Start, End, Match}, or missing, past its End too; the session keeps the text it
+      read, for a pattern. *)
+  b = current(state)
+  s = session
+  place = missing
+  if session.Regexp
+    if s.TextOf != b.Version
+      s.Text = rope.Text(b.Rope)
+      s.TextOf = b.Version
+    end
+    m = if s.At > str.ByteLength(s.Text) missing else regex.ByteFind(s.Pattern, s.At + 1, s.Text) end
+    place = if value.IsMissing(m) missing else {Start: m.Start - 1, End: m.Stop, Match: m} end
+  else
+    at = rope.Find(s.From, s.At, b.Rope, fold = s.Fold)
+    place = if value.IsMissing(at) missing else {Start: at, End: at + str.ByteLength(s.From), Match: missing} end
+  end
+  if value.IsSome(place) and value.IsSome(s.End) and place.End > s.End
+    place = missing
+  end
+  {Session: s, Place: place}
+end
+
+defn next(session, state)
+  (** The next place shown and asked about, or the end of the replace when none is left. *)
+  got = found(session, state)
+  if value.IsMissing(got.Place)
+    return finished(got.Session, state)
+  end
+  s = got.Session
+  s.Found = got.Place
+  s.Replaced = false
+  s.Last = missing
+  shown(s, false, state)
+end
+
+(** The answers of the prompt at a place. *)
+choices() = ["y", " ", "n", "!", ".", ",", "^", "u", "U", "q", "?"]
+
+(** The keys that type nothing and answer as a letter does: Enter stops, Backspace and Delete leave the place, as in Emacs. *)
+named() = {"enter": "q", "S-enter": "q", "backspace": "n", "S-backspace": "n", "delete": "n"}
+
+(** The line of the keys, which ? shows, and any other text. *)
+HelpLine() = "y or Space: replace, n or Backspace: skip, !: all the rest, .: this one and stop, ,: replace and stay, ^: back, u: undo, U: undo all, q or Enter: stop: "
+
+defn shown(session, help, state)
+  (** The place of the session selected, the cursor at its end, and the question asked about it; with help, the line of the keys in its place. *)
+  span = if session.Replaced session.Last else session.Found end
+  b = current(state)
+  b.Mark = text.PositionOf(span.Start, b)
+  b.Cursor = text.PositionOf(span.End, b)
+  b.Origin = "replace"
+  b.Wanted = missing
+  kind = if session.Regexp "Query replacing regexp" else "Query replacing" end
+  label = if help HelpLine() else "$kind $(session.From) with $(session.With): (? for help) " end
+  commands.Choose(label, choices(), (answer, s) -> answered(answer, session, s), put(b, state), named = named(), other = (words, s) -> shown(session, true, s),
+    leave = s -> unmarked(s))
+end
+
+defn unmarked(state)
+  (** The state with the place shown no longer selected. *)
+  b = current(state)
+  if b.Origin != "replace"
+    return state
+  end
+  b.Mark = missing
+  b.Origin = ""
+  put(b, state)
+end
+
+defn finished(session, state)
+  (** The end of a replace: how many places it replaced, as Emacs says it. *)
+  n = session.Count
+  commands.Say("Replaced $n $(if n == 1 "occurrence" else "occurrences" end)", unmarked(state))
+end
+
+defn answered(answer, session, state)
+  (** The replace after an answer at its place; see the top of this file. Each answer that moves on keeps the session as it was, and its place as it is
+      after the answer, {Session, Span, Replaced}, among its Steps, for ^, u and U. *)
+  if answer == "?"
+    return shown(session, true, state)
+  else if answer == "q"
+    return finished(session, state)
+  else if answer == "!"
+    done = rest(session, state)
+    return finished(done.Session, done.State)
+  else if answer == "^"
+    return back(session, state)
+  else if answer == "u" or answer == "U"
+    return undone(answer == "U", session, state)
+  end
+  if session.Replaced and answer == "."
+    return finished(session, state)
+  else if session.Replaced and answer == ","
+    return shown(session, false, state)
+  end
+  if session.Replaced or answer == "n"
+    span = if session.Replaced session.Last else session.Found end
+    return next(passed(kept(session, span, session.Replaced, false, session), span), state)
+  end
+  done = replaced(session, state)
+  s = kept(session, done.Session.Last, true, true, done.Session)
+  if answer == "."
+    return finished(s, done.State)
+  else if answer == ","
+    s.Replaced = true
+    return shown(s, false, done.State)
+  end
+  next(passed(s, s.Last), done.State)
+end
+
+defn kept(before, span, replaced, edited, session)
+  (** session with a step that keeps the session before an answer and the place after it: its span, whether it shows the new text, and whether this
+      answer changed the buffer, which u takes back; back at the last step. *)
+  s = session
+  s.Steps = list.Append({Session: before, Span: span, Replaced: replaced, Edited: edited}, before.Steps)
+  s.Backs = 0
+  s
+end
+
+defn passed(session, span)
+  (** The session that looks for its next place after a span, the place shown or the text that replaced it: a character further when the place was an
+      empty match, as of x* or ^, which would be found there again. *)
+  s = session
+  s.At = if session.Found.End == session.Found.Start span.End + 1 else span.End end
+  s
+end
+
+defn Cased(words, matched)
+  (** words in the case of the text they replace, as Emacs's replace-match: in capitals when that text has no small letter and a word of two characters
+      or more, or no small first letter and a capital; each word with a capital first when each word of it has one and one has two characters or more;
+      else as they are. A word is a run of letters, digits and characters past ASCII; Cesia knows the case of A to Z only.
+
+        Cased("bar", "FOO") --> "BAR"
+        Cased("new york", "Old Town") --> "New York"
+        Cased("bar", "foo") --> "bar" *)
+  lower = false
+  upper = false
+  long = false
+  lowFirst = false
+  before = false
+  for c in str.Bytes(matched)
+    word = isWordByte(c)
+    if c >= 97 and c <= 122
+      lower = true
+      if before
+        long = true
+      else
+        lowFirst = true
+      end
+    else if c >= 65 and c <= 90
+      upper = true
+      if before
+        long = true
+      end
+    else if word and not before
+      lowFirst = true
+    end
+    before = word
+  end
+  if not lower and long
+    str.Upper(words)
+  else if not lowFirst and long
+    initials(words)
+  else if not lowFirst and upper
+    str.Upper(words)
+  else
+    words
+  end
+end
+
+isWordByte(c) = (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c >= 128   (** A byte of a word, for Cased. *)
+
+defn initials(words)
+  (** words with the first letter of each word a capital, the rest as it is. *)
+  bs = str.Bytes(words)
+  str.FromBytes([if bs[k] >= 97 and bs[k] <= 122 and (k == 1 or not isWordByte(bs[k - 1])) bs[k] - 32 else bs[k] end for k in 1..value.Len(bs)])
+end
+
+defn replacing(session, place, state)
+  (** The text that replaces a place: the new text, with the groups of the match for a pattern, in the case of what it replaces when the session folds
+      case. *)
+  base = if session.Regexp regex.Expand(session.With, place.Match) else session.With end
+  if not session.Fold
+    return base
+  end
+  Cased(base, if session.Regexp place.Match.Text else rope.Slice(place.Start, place.End, current(state).Rope) end)
+end
+
+defn replaced(session, state)
+  (** {Session, State} after the place shown is replaced, one step of undo, the cursor after the new text, which Last holds. *)
+  place = session.Found
+  words = replacing(session, place, state)
+  b = text.Spliced([{From: place.Start, To: place.End, Text: words}], current(unmarked(state)))
+  n = str.ByteLength(words)
+  b.Cursor = text.PositionOf(place.Start + n, b)
+  s = session
+  s.Count = session.Count + 1
+  s.Last = {Start: place.Start, End: place.Start + n}
+  s.End = if value.IsMissing(session.End) missing else session.End + n - (place.End - place.Start) end
+  {Session: s, State: put(b, state)}
+end
+
+defn rest(session, state)
+  (** {Session, State} after ! : the place shown, unless , replaced it already, and every place after it up to the end replaced as one step of undo,
+      the cursor after the last. The places are found in the text as it is, and replaced at once. *)
+  s = session
+  if s.Replaced
+    got = found(passed(s, s.Last), state)
+    s = got.Session
+    s.Found = got.Place
+  end
+  spans = []
+  grown = 0
+  cursor = missing
+  while value.IsSome(s.Found)
+    words = replacing(s, s.Found, state)
+    spans = list.Append({From: s.Found.Start, To: s.Found.End, Text: words}, spans)
+    cursor = s.Found.Start + grown + str.ByteLength(words)
+    grown = grown + str.ByteLength(words) - (s.Found.End - s.Found.Start)
+    got = found(passed(s, s.Found), state)
+    s = got.Session
+    s.Found = got.Place
+  end
+  if value.Len(spans) == 0
+    return {Session: session, State: state}
+  end
+  done = text.Spliced(spans, current(unmarked(state)))
+  done.Cursor = text.PositionOf(cursor, done)
+  out = session
+  out.Count = session.Count + value.Len(spans)
+  {Session: out, State: put(done, state)}
+end
+
+defn back(session, state)
+  (** ^: the place before shown again, as it is now, replaced or not, with nothing taken back; y, Space or n then goes on from it, past it when it was
+      replaced, and y replaces it when it wasn't. At the first place, nothing. *)
+  k = value.Len(session.Steps) - dict.GetOr("Backs", 0, session)
+  if k < 1
+    return shown(session, false, state)
+  end
+  step = session.Steps[k]
+  s = session
+  s.Backs = dict.GetOr("Backs", 0, session) + 1
+  s.Found = step.Session.Found
+  s.At = step.Session.At
+  s.Replaced = step.Replaced
+  s.Last = step.Span
+  shown(s, false, state)
+end
+
+defn undone(all, session, state)
+  (** u: the last replace taken back by the buffer's own undo, its place shown and asked about again; U: every replace of this session; with none,
+      nothing. *)
+  steps = session.Steps
+  marks = [k for k in 1..value.Len(steps) if steps[k].Edited]
+  if value.Len(marks) == 0
+    return shown(session, false, state)
+  end
+  k = if all marks[1] else list.Last(marks) end
+  b = current(unmarked(state))
+  for _ in 1..(if all value.Len(marks) else 1 end)
+    b = text.Undo(b)
+  end
+  s = steps[k].Session
+  s.Steps = list.Take(k - 1, steps)
+  s.Backs = 0
+  s.TextOf = -1
+  shown(s, false, put(b, state))
+end

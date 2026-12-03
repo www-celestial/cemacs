@@ -160,6 +160,7 @@ emacs.StartShows() --> "start"
 | [emacs.Window] | pixels, `{Width, Height}` | the size of the window when it opens, which you can change after | once, when the window opens |
 | [emacs.Start] | a function from a state to a state | what the editor does at its start, after it opened the files it was given: nothing | once, after the files opened |
 | [emacs.StartShows] | a text | what a start with no file shows: `"start"`, the [start screen](first-steps.md#the-start-screen); `"scratch"`, `*scratch*`, as Cemacs started before the start screen; `"empty"`, an empty buffer, `*scratch*` waiting in the list of buffers; any other word is `"start"` | once, at the start |
+| `AutosaveFolder` | a path | the folder of the auto-saves, not a function of `src/emacs`: when the config has none, `autosave` in the folder of the person's data, as [autosave.FolderOf] finds it; see [Auto-save](files.md#auto-save) | at each auto-save and each first look at a file |
 
 ![Cemacs on main.ce in the light theme, ui.Light: black code on white, the keywords in blue, the texts in green, the numbers in blue, with the output of a run.](images/customising-light.png)
 

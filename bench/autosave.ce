@@ -1,0 +1,31 @@
+(** How long an auto-save takes: autosave.Write of the text of a file, as Cemacs writes it after 5 seconds with no key, 21 times, into a new
+    folder made in folder, which it removes at the end. Each write makes a new file, puts it on the disk and renames it over the old one, so most
+    of its time is the disk's: give a folder on the disk of your data, as ~/.local/share, where Cemacs keeps the auto-saves; /tmp is often in
+    memory, where the disk costs nothing. It prints the size of the text, then the median write, the fastest and the slowest, in ms. Run from the
+    root of cemacs, on a file, core/commands/commands.ce when none is given, and in a folder, the working one when none is given:
+
+      cesia run --allow read,write,exec=mktemp bench/autosave.ce [file [folder]]
+
+    Nothing waits on it while keys come: an auto-save is written only at a pause, never between two keys. *)
+use src/autosave
+use std/io
+use std/list
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+file = if value.Len(sys.Args) >= 1 sys.Args[1] else "core/commands/commands.ce" end
+words = result.Unwrap(sys.Read(file))
+folder = str.Trim(result.Unwrap(sys.Run("mktemp", ["-d", "-p", if value.Len(sys.Args) >= 2 sys.Args[2] else "." end])).Out)
+target = "$folder/$(autosave.NameOf("/bench/$file"))"
+times = []
+for k in 1..21
+  t = sys.Now()
+  _ = result.Unwrap(autosave.Write(target, words))
+  times = list.Append((sys.Now() - t) * 1000.0, times)
+end
+_ = result.Unwrap(sys.RemoveTree(folder))
+sorted = list.Sort(times)
+io.Print("$file: $(str.ByteLength(words)) bytes, $(value.Len(str.Lines(words))) lines")
+io.Print("median $(sorted[11]) ms, fastest $(sorted[1]) ms, slowest $(sorted[21]) ms")

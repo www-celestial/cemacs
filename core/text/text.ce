@@ -903,12 +903,28 @@ defn Replaced(spans, b)
     return b
   end
   placed = [{From: ByteOf({Line: s.Line, Column: s.Column}, b), To: ByteOf({Line: s.Line, Column: s.End}, b), Text: s.Text} for s in spans]
+  spliced(placed, list.Min([s.Line for s in spans]), b)
+end
+
+defn Spliced(spans, b)
+  (** The buffer with spans of its text replaced at once, each {From, To, Text}, the bytes from From up to To, as one step of undo, as a replace of
+      matches across lines makes them; the spans don't overlap. The cursor stays where it was.
+
+        rope.Text(Spliced([{From: 1, To: 4, Text: "-"}], Of("a\nbc\nd", missing)).Rope) --> "a-\nd" *)
+  if value.Len(spans) == 0
+    return b
+  end
+  spliced(spans, rope.LineOf(list.Min([s.From for s in spans]), b.Rope), b)
+end
+
+defn spliced(placed, line, b)
+  (** Spliced, line the first line that changes. *)
   r = b.Rope
   for k in list.Reverse(list.Order([p.From for p in placed]))
     p = placed[k]
     r = rope.Insert(p.From, p.Text, rope.Delete(p.From, p.To, r))
   end
-  edit(r, b.Cursor, list.Min([s.Line for s in spans]), false, false, b)
+  edit(r, b.Cursor, line, false, false, b)
 end
 
 defn ReplacedLines(first, last, words, b)

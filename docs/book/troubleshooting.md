@@ -254,8 +254,8 @@ These are the messages of the commands, in the order of the chapters. A message 
 
 ## When Cemacs stops by itself
 
-Cemacs can stop with an error, a panic, which ends the program: the text not saved in its buffers is lost, since it has no
-autosave. Cesia prints the error in the terminal, with its place in the code. Under `cesia do dev`, the program then waits
+Cemacs can stop with an error, a panic, which ends the program: the text of a file not saved is in its auto-save, but for the
+last seconds, and the next open of the file offers it back: see [Auto-save](files.md#auto-save). Cesia prints the error in the terminal, with its place in the code. Under `cesia do dev`, the program then waits
 for the next save of one of its files, and starts again, with no buffer.
 
 None of these should happen with the code as it is; each comes from a change to Cemacs, or from a limit:

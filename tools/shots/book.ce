@@ -88,7 +88,12 @@ defn Book()
     {Name: "names-documentation", Size: [660, 360], Files: project, Setup: history, Open: ["main.ce"], Steps: [{Keys: "C-s"}, {Type: "Total("}, {Keys: "enter M-b C-c c i"}]},
     {Name: "customising-light", Size: [660, 360], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-c c r", Until: "ended, code 0"}]},
     {Name: "customising-dark", Size: [660, 360], Theme: "dark", Files: project, Open: ["main.ce"], Steps: [{Keys: "C-c c r", Until: "ended, code 0"}]},
-    {Name: "search-isearch", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-s"}, {Type: "price"}]}]
+    {Name: "search-isearch", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-s"}, {Type: "price"}]},
+    {Name: "files-autosave", Size: [660, 300], Files: project, Autosaves: [{Path: "main.ce", Text: "$mainCode\nio.Print(\"Saved by the auto-save\")\n"}], Open: ["main.ce"],
+      Steps: []},
+    {Name: "search-regexp", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-M-s"}, {Type: "\\d{3,}"}]},
+    {Name: "search-replace", Size: [660, 300], Files: project, Open: ["main.ce"],
+      Steps: [{Keys: "M-%"}, {Type: "prices"}, {Keys: "enter"}, {Type: "costs"}, {Keys: "enter"}]}]
 end
 
 (* The files of the book of Cesia that its shots open, each as the chapter shows it. *)
