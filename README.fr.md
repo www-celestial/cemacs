@@ -24,9 +24,10 @@ Cemacs est essayé sous Linux. Il lui faut trois choses :
    sudo pacman -S sdl3 sdl3_ttf     # Arch Linux
    ```
    Sur un système qui n'a pas ces paquets, `tools/sdl-libs.sh ~/.sdl` construit les deux à partir de leurs sources.
-3. Son code, que Cesia exécute tel quel, sans étape de build (de compilation préalable) :
+3. Son code à la release v0.1.0 (la version publiée), que Cesia 1.3 exécute tel quel, sans étape de build (de compilation
+   préalable) :
    ```bash
-   git clone https://github.com/www-celestial/cemacs
+   git clone --branch v0.1.0 https://github.com/www-celestial/cemacs
    cd cemacs
    bin/cemacs notes.ce
    ```

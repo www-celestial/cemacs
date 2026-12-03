@@ -74,16 +74,18 @@ from the folder of Cemacs when it opens, at the size of [emacs.FontSize].
 
 ## The code
 
-Cemacs is a Cesia project with a repository of its own. Clone it anywhere:
+Cemacs is a Cesia project with a repository of its own. Clone its release v0.1.0 anywhere:
 
 ```bash
-git clone https://github.com/www-celestial/cemacs
+git clone --branch v0.1.0 https://github.com/www-celestial/cemacs
 cd cemacs
 ```
 
-`git pull` brings the newest code. A release of Cemacs is to be a tag, such as `v0.2.0`, with its notes, which
-`tools/release.sh` prepares: there is no binary to download, since Cesia runs the code of the tag as it is. No release is
-tagged yet.
+A release of Cemacs is a tag, such as `v0.1.0`, with its notes, which `tools/release.sh` prepares: there is no binary to
+download, since Cesia runs the code of the tag as it is, on the Cesia that its `cesia.toml` names. Versions below v1.0.0 are
+experimental: the keys and the API of your folder may still change with what real use teaches. A later release is
+`git fetch --tags` then `git checkout v0.2.0`. `main`, which a clone without `--branch` takes and `git pull` brings, is
+the newest code: it may need a Cesia not yet released, as its `cesia.toml` says.
 
 ## Your folder, user/
 

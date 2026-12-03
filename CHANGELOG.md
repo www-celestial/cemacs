@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-03)
 
-No release yet: this is what `main` holds. Cemacs needs Cesia 1.3, and its first release takes its number here.
+The first release: `git clone --branch v0.1.0 https://github.com/www-celestial/cemacs`. Cemacs needs Cesia 1.3. Versions
+below v1.0.0 are experimental: the keys and the API of your folder may still change with what real use teaches.
 
 Cemacs is a text editor for Cesia, written in Cesia, with the keys of Emacs and the colours of Cesia's code. A band shows
 what a key can lead to, so no key has to be learnt before the start.

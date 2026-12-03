@@ -22,9 +22,9 @@ Cemacs is tried on Linux. It needs three things:
    sudo pacman -S sdl3 sdl3_ttf     # Arch Linux
    ```
    On a system without these packages, `tools/sdl-libs.sh ~/.sdl` builds both from their sources.
-3. Its code, which Cesia runs as it is, with no build step:
+3. Its code at the release v0.1.0, which Cesia 1.3 runs as it is, with no build step:
    ```bash
-   git clone https://github.com/www-celestial/cemacs
+   git clone --branch v0.1.0 https://github.com/www-celestial/cemacs
    cd cemacs
    bin/cemacs notes.ce
    ```

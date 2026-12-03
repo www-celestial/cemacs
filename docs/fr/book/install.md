@@ -79,16 +79,19 @@ côté d'elles. La fenêtre les lit dans le dossier de Cemacs quand elle s'ouvre
 
 ## Le code
 
-Cemacs est un projet Cesia, avec un dépôt à lui. Clonez-le n'importe où :
+Cemacs est un projet Cesia, avec un dépôt à lui. Clonez sa release v0.1.0 n'importe où :
 
 ```bash
-git clone https://github.com/www-celestial/cemacs
+git clone --branch v0.1.0 https://github.com/www-celestial/cemacs
 cd cemacs
 ```
 
-`git pull` apporte le code le plus récent. Une release de Cemacs (une version publiée) doit être un tag, comme `v0.2.0`,
-avec ses notes, que prépare `tools/release.sh` : il n'y a pas de binaire à télécharger, puisque Cesia exécute le code du tag
-tel quel. Aucune release n'a encore de tag.
+Une release de Cemacs (une version publiée) est un tag, comme `v0.1.0`, avec ses notes, que prépare `tools/release.sh` :
+il n'y a pas de binaire à télécharger, puisque Cesia exécute le code du tag tel quel, sur le Cesia que nomme son
+`cesia.toml`. Les versions avant v1.0.0 sont expérimentales : les touches et l'API de votre dossier peuvent encore changer
+avec ce qu'apprend un vrai usage. Une release plus récente, c'est `git fetch --tags` puis `git checkout v0.2.0`. `main`,
+que prend un clone sans `--branch` et qu'apporte `git pull`, est le code le plus récent : il peut demander un Cesia pas
+encore publié, comme le dit son `cesia.toml`.
 
 ## Votre dossier, user/
 
