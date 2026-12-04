@@ -1,0 +1,42 @@
+(** The names by package that Tab offers and C-c c u, as src/cemacs.ce adds them, the package of src/imports loaded at its first use rather than at each
+    start: at the first pause in a file of Cesia, when its index is asked for, or at C-c c u. A start reads none of its 210 lines, and Tab none of the
+    300 of core/offer until an index is there. See commands.LaterHooks and keys.Later, the mechanism. *)
+use core/commands
+use core/indent
+use core/keys
+use src/imports
+use std/dict
+use std/list
+use std/value
+
+(** The keys of imports.Keys, each by keys.Later: the hints, C-h k and M-x read the name of its command, and only running it loads the package. *)
+Keys() = {"C-c c u": keys.Later("imports.Unused", s -> imports.Unused(s))}
+
+(** A config with the hooks of the index of names, those of imports.Hooked once its package loads: see needs and wakes. *)
+Hooked(config) = commands.LaterHooks(config, "imports", needs, c -> imports.Hooked(c), wakes = wakes)
+
+(** Is the current buffer a file of Cesia, whose first pause asks for the index? *)
+cesiaHere(state) = (b -> indent.IsCesia(b) and value.IsSome(b.Path))(state.Buffers[state.Current])
+
+(** The pause before the index is asked for: the CheckDelay of the config the editor runs on, as the check waits, so that one set in user/ counts. *)
+delay(state) = commands.Setting("CheckDelay", () -> 0.5, state)
+
+defn needs(hook, state)
+  (** Does the index need its package at a hook of commands.LaterHooks: once it was asked for or made, always; else at a tick in a file of Cesia once no
+      key came for the pause, when imports.Started asks for it. A tick before, or in another buffer, loads nothing.
+
+        needs("Saved", {Index: {}}) --> true
+        needs("Idle", {Buffers: [{Path: "a.ce"}], Current: 1, Still: 0.2}) --> false
+        needs("Idle", {Buffers: [{Path: "a.ce"}], Current: 1, Still: 0.5}) --> true
+        needs("Idle", {Buffers: [{Path: "a.txt"}], Current: 1, Still: 0.5}) --> false *)
+  if dict.Has("IndexAsked", state) or dict.Has("Index", state)
+    return true
+  end
+  hook == "Idle" and cesiaHere(state) and commands.Still(state) >= delay(state)
+end
+
+(** The wait of the index before its package loads: in a file of Cesia, the rest of the pause; else none.
+
+      wakes({Buffers: [{Path: "a.ce"}], Current: 1, Still: 0.25}) --> 0.25
+      wakes({Buffers: [{Path: missing}], Current: 1}) --> missing *)
+wakes(state) = if cesiaHere(state) list.Max(0.0, delay(state) - commands.Still(state)) else missing end

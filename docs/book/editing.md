@@ -207,7 +207,9 @@ The words come from five places, in this order, each word once from each package
 The names of the packages come from an index that Cemacs makes in the background the first time a file of Cesia of a
 project is edited, at the first pause, as the check waits for one, by `tools/index.ce`, and keeps for the session; until it is there, the third and fourth places are the
 public names of the standard library without their module, as `Concat` for `list.Concat`, read once, at the first
-completion. See [Names of the packages](#names-of-the-packages) below.
+completion. See [Names of the packages](#names-of-the-packages) below. The code of the index, `src/imports`, loads at that pause, through `src/tab`, and the
+code that ranks the names of the packages, `core/offer`, at the first Tab once the index is there: a start, and Tab before
+the index, read none of it (see [An app that loads at its first use](customising.md#an-app-that-loads-at-its-first-use)).
 
 A word typed with no capital also finds the words with capitals, as a search does: `byte` finds `ByteFind`. A word with a
 capital finds only words that start as it is written. Emacs's `dabbrev-expand`, `M-/`, and Vim's `Ctrl-N` also take their
@@ -263,12 +265,12 @@ name and its import at once.
 The examples give the editor an index made by hand, as `tools/index.ce` makes one from a project:
 
 ```cesia
-use core/complete
+use core/offer
 
 defn indexed(words, path)
   (** The editor of words, with an index of two packages of a project, src/web and src/report. *)
   s = editor(words, path)
-  s.Index = complete.IndexOf([{Name: "Table", Path: "src/web", Doc: "A table of rows under a header.", File: "src/web/table.ce"},
+  s.Index = offer.IndexOf([{Name: "Table", Path: "src/web", Doc: "A table of rows under a header.", File: "src/web/table.ce"},
     {Name: "Text", Path: "src/web", Doc: "A line of text.", File: "src/web/text.ce"},
     {Name: "Table", Path: "src/report", Doc: "A table of a report, for print.", File: "src/report/table.ce"}])
   s

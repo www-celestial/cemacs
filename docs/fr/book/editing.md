@@ -284,12 +284,12 @@ ligne de code. Un seul undo reprend le nom et son import ensemble.
 Les exemples donnent à l'éditeur un index fait à la main, comme `tools/index.ce` en fait un à partir d'un projet :
 
 ```cesia
-use core/complete
+use core/offer
 
 defn indexed(words, path)
   (** The editor of words, with an index of two packages of a project, src/web and src/report. *)
   s = editor(words, path)
-  s.Index = complete.IndexOf([{Name: "Table", Path: "src/web", Doc: "A table of rows under a header.", File: "src/web/table.ce"},
+  s.Index = offer.IndexOf([{Name: "Table", Path: "src/web", Doc: "A table of rows under a header.", File: "src/web/table.ce"},
     {Name: "Text", Path: "src/web", Doc: "A line of text.", File: "src/web/text.ce"},
     {Name: "Table", Path: "src/report", Doc: "A table of a report, for print.", File: "src/report/table.ce"}])
   s

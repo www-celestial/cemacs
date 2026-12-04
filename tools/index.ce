@@ -4,7 +4,7 @@
     first pause in a file of Cesia, as cesia run --allow read,write=CACHE tools/index.ce, the question {Root, Cache} in JSON on its input, and reads
     the answer on its output, one line of JSON. std/ and deps/ change only with Cesia and cesia.lock, so their part is kept in the folder Cache, under a
     fingerprint of the binary of Cesia, the root and the lock, and read from there in a few ms; the files of the source folders are read each time. *)
-use core/complete
+use core/offer
 use std/cesia
 use std/io
 use std/json
@@ -49,7 +49,7 @@ defn folderEntries(root, dir)
     else if not skipped and str.EndsWith(".ce", name) and not str.EndsWith(".test.ce", name)
       words = sys.Read("$root/$path")
       if result.IsOk(words)
-        out = list.Concat(out, complete.Defined(path, words.Value))
+        out = list.Concat(out, offer.Defined(path, words.Value))
       end
     end
   end

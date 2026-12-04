@@ -4,7 +4,7 @@
 
     INDEX=index.json cesia run --allow read,env=INDEX bench/tab.ce FILE LINE START... *)
 use core/commands
-use core/complete
+use core/offer
 use core/press
 use core/text
 use core/view
@@ -25,7 +25,7 @@ defn opened(path)
   given = sys.Env("INDEX")
   if value.IsSome(given)
     got = json.Parse(result.Unwrap(sys.Read(given)))!
-    s.Index = complete.IndexOf(got["Entries"])
+    s.Index = offer.IndexOf(got["Entries"])
     s.Index.Root = got["Root"]
   end
   s

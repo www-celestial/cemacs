@@ -8,6 +8,7 @@ use core/files
 use core/indent
 use core/keys
 use core/lists
+use core/offer
 use core/panes
 use core/run
 use core/text
@@ -1143,17 +1144,21 @@ defn indexOf(state)
 end
 
 defn wordsFor(prefix, state)
-  (** The words that complete prefix in the current buffer and where each comes from, {Words, From}, by complete.Offered: with the index of the names
-      of the packages, the names the file has first, each with its package; before it is made, the names of Cesia read; with the case of the letters
-      set aside when prefix holds no capital, as a search does: see Folds. *)
+  (** The words that complete prefix in the current buffer and where each comes from, {Words, From}: with the index of the names of the packages, by
+      offer.Offered, the names the file has first, each with its package; before it is made, by complete.Words, the words of the buffers and the names of
+      Cesia read, from no package, as Tab gave them before the index, and nothing of core/offer loads; with the case of the letters set aside when prefix
+      holds no capital, as a search does: see Folds. *)
   others = [state.Buffers[k] for k in 1..value.Len(state.Buffers) if k != state.Current and not lists.IsList(state.Buffers[k])]
   index = indexOf(state)
-  names = if value.IsMissing(index) state.Names else complete.Keywords() end
-  complete.Offered(prefix, Folds(prefix), current(state), others, names, index, top = topOf(state))
+  if value.IsMissing(index)
+    words = complete.Words(prefix, Folds(prefix), current(state), others, state.Names)
+    return {Words: words, From: [missing for w in words], Top: missing}
+  end
+  offer.Offered(prefix, Folds(prefix), current(state), others, complete.Keywords(), index, top = topOf(state))
 end
 
 defn topOf(state)
-  (** The top of the current buffer that the last completion read, its uses, or missing: kept by kept for the next one, see complete.TopKept. *)
+  (** The top of the current buffer that the last completion read, its uses, or missing: kept by kept for the next one, see offer.TopKept. *)
   match state
     {UsesTop: top} -> if value.IsSome(top) and top.Path == current(state).Path top.Top else missing end
     else -> missing
@@ -1175,12 +1180,16 @@ defn listed(prefix, offered, state)
   s
 end
 
+(** The buffer after a completion, with what its word needs: the import of a name of the index, by offer.WithImport, or for a word of no package, from,
+    missing, the use of a name of std/ after its module and a dot, by complete.WithUse, which loads nothing more. *)
+imported(from, b) = if value.IsMissing(from) complete.WithUse(b) else offer.WithImport(from, b) end
+
 defn Complete(state)
   (** The words that complete the word before the cursor: the names the file has, those of the buffer, the nearest first, then those of the other
       buffers, then the names of the packages, those of the packages it uses first, each with its package and the first line of its documentation,
-      then the keywords, see complete.Offered. None says so; one is put in place at once; more open a list under the cursor, where the CompleteKeys of
+      then the keywords, see offer.Offered. None says so; one is put in place at once; more open a list under the cursor, where the CompleteKeys of
       the config choose one and put it in place. A name of a package brings its import, into the braces of its use or a use written for it, and a
-      name of a module of std/ after its module and a dot the use it needs, in the same step of undo: see complete.WithImport. A letter typed with the
+      name of a module of std/ after its module and a dot the use it needs, in the same step of undo: see imported. A letter typed with the
       list open makes the list again for the longer word; any other key closes it and does what it does. *)
   prefix = complete.Prefix(current(state))
   if prefix == ""
@@ -1191,7 +1200,7 @@ defn Complete(state)
   if value.Len(offered.Words) == 0
     say("No completion for $prefix.", s)
   else if value.Len(offered.Words) == 1
-    put(complete.WithImport(offered.From[1], text.Completed(offered.Words[1], value.Len(prefix), current(s))), kept(offered, s))
+    put(imported(offered.From[1], text.Completed(offered.Words[1], value.Len(prefix), current(s))), kept(offered, s))
   else
     listed(prefix, offered, s)
   end
@@ -1214,12 +1223,12 @@ CompletePrevious(state) = picked(-1, state)   (** The word before in the list of
 
 defn CompleteAccept(state)
   (** The word chosen in the list of completions in place of the word before the cursor, with the import or the use it needs (see
-      complete.WithImport), as one step of undo, and the list closed. *)
+      imported), as one step of undo, and the list closed. *)
   c = complete.Of(state)
   s = state
   s.Completion = missing
   from = if value.IsMissing(c) missing else dict.GetOr("From", [], c) end
-  if value.IsMissing(c) s else put(complete.WithImport(if value.Len(from) >= c.Picked from[c.Picked] else missing end, text.Completed(c.Words[c.Picked], value.Len(c.Prefix), current(s))), s) end
+  if value.IsMissing(c) s else put(imported(if value.Len(from) >= c.Picked from[c.Picked] else missing end, text.Completed(c.Words[c.Picked], value.Len(c.Prefix), current(s))), s) end
 end
 
 defn completeKeys(state)

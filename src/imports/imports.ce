@@ -1,11 +1,11 @@
 (** The names of the packages that Tab offers, and the imports of a file: the index of every public name of std/ and of the project, with its package
-    and the first line of its documentation, which complete.Offered ranks and complete.WithImport imports; and C-c c u, which takes out of the braces of
+    and the first line of its documentation, which offer.Offered ranks and offer.WithImport imports; and C-c c u, which takes out of the braces of
     the uses the names that cesia check says are never read. The index is made in the background, by tools/index.ce run from a fiber, when a file of
     Cesia is first edited in a project, after a pause as the check waits for one, and kept for the session: until it is there, Tab offers what it did
     before. A file of the project's source folders saved is read again, alone, at the next pause, about 1 ms. src/cemacs.ce adds the hooks of Hooked
     to the config and these Keys. *)
 use core/commands
-use core/complete
+use core/offer
 use core/indent
 use core/text
 use src/check
@@ -106,7 +106,7 @@ defn Finished(state)
   if result.IsErr(parsed) or not value.IsDict(parsed.Value) or not dict.Has("Entries", parsed.Value)
     return s
   end
-  made = complete.IndexOf([e for e in parsed.Value["Entries"] if wellMade(e)])
+  made = offer.IndexOf([e for e in parsed.Value["Entries"] if wellMade(e)])
   made.Root = parsed.Value["Root"]
   s.Index = made
   s
@@ -142,7 +142,7 @@ defn Refreshed(delay, state)
   if value.IsMissing(stale) or value.IsMissing(index) or commands.Still(state) < delay
     return state
   end
-  made = complete.IndexOf(list.Concat([e for e in index.Entries if dict.GetOr("File", "", e) != stale.File], complete.Defined(stale.File, stale.Words)))
+  made = offer.IndexOf(list.Concat([e for e in index.Entries if dict.GetOr("File", "", e) != stale.File], offer.Defined(stale.File, stale.Words)))
   made.Root = index.Root
   s = state
   s.Index = made
@@ -155,7 +155,7 @@ unread(message) = (m -> if value.IsMissing(m) missing else m.Groups[1] end)(rege
 
 defn Unused(state)
   (** Takes out of the braces of the uses of the current file the names that cesia check says are never read, and the uses left with nothing to give,
-      as one step of undo: see complete.Unimported. The marks of the check are read when they are those of the text as it is, else the check runs once,
+      as one step of undo: see offer.Unimported. The marks of the check are read when they are those of the text as it is, else the check runs once,
       which waits for it. *)
   b = state.Buffers[state.Current]
   if not indent.IsCesia(b)
@@ -174,7 +174,7 @@ defn Unused(state)
     return commands.Say("No import is unused.", state)
   end
   s = state
-  s.Buffers[state.Current] = complete.Unimported(names, b)
+  s.Buffers[state.Current] = offer.Unimported(names, b)
   commands.Say("Unused imports taken out: $(str.Join(", ", names)).", s)
 end
 
