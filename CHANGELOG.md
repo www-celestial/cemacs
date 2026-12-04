@@ -27,6 +27,13 @@
   with its keys and the first line of its documentation; typing filters the names by fzy's score, Enter runs the one under
   the cursor in the buffer it came from, and the commands it ran come first the next time.
 
+### Changing Cemacs
+
+- An app may load at its first use rather than at each start: `keys.Later` binds a key to a command by its full name, which
+  the hints, `C-h k` and `M-x` read from the source, and loads its package when the key comes; `commands.LaterHooks` keeps the
+  hooks of the config until the app's `needs` holds, then gives the app's own, and its `wakes` asks meanwhile for the tick
+  it is due at. Changing Cemacs shows both.
+
 ## 0.1.0 (2026-12-03)
 
 The first release: `git clone --branch v0.1.0 https://github.com/www-celestial/cemacs`. Cemacs needs Cesia 1.3. Versions
