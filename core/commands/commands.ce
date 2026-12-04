@@ -1436,18 +1436,26 @@ defn LaterHooks(config, name, needs, hooked, wakes = s -> missing)
     c = dict.Put(h, laterHook(h, dict.GetOr(h, s -> s, config), name, needs, hooked, config), c)
   end
   closing = dict.GetOr("Closing", (k, s) -> s, config)
-  c.Closing = (k, s) -> (got -> if value.IsMissing(got) closing(k, s) else dict.GetOr("Closing", closing, got.Hooks)(k, got.State) end)(laterOf("Closing", name, needs, hooked, config, s))
+  c.Closing = (k, s) -> laterClosing(k, s, closing, name, needs, hooked, config)
   moving = dict.GetOr("Moving", s -> false, config)
-  c.Moving = s -> (on -> if on dict.GetOr("Moving", moving, hooked(config))(s) else moving(s) end)(isLater("Moving", name, needs, s))
+  c.Moving = s -> if isLater("Moving", name, needs, s) dict.GetOr("Moving", moving, hooked(config))(s) else moving(s) end
   wake = dict.GetOr("Wake", s -> missing, config)
-  c.Wake = s -> (on -> if on dict.GetOr("Wake", wake, hooked(config))(s) else Earliest(wake(s), wakes(s)) end)(isLater("Wake", name, needs, s))
+  c.Wake = s -> if isLater("Wake", name, needs, s) dict.GetOr("Wake", wake, hooked(config))(s) else Earliest(wake(s), wakes(s)) end
   mouse = dict.GetOr("MouseKeys", () -> dict.Dict(), config)
   c.MouseKeys = () -> laterMouse(mouse(), name, needs, hooked, config)
   c
 end
 
-(** The hook h of LaterHooks: the one of the app once the state keeps it or needs it, else base, the config's own. *)
-laterHook(h, base, name, needs, hooked, config) = s -> (got -> if value.IsMissing(got) base(s) else dict.GetOr(h, base, got.Hooks)(got.State) end)(laterOf(h, name, needs, hooked, config, s))
+defn laterHook(h, base, name, needs, hooked, config)
+  (** The hook h of LaterHooks: the one of the app once the state keeps it or needs it, else base, the config's own. *)
+  s -> (got -> if value.IsMissing(got) base(s) else dict.GetOr(h, base, got.Hooks)(got.State) end)(laterOf(h, name, needs, hooked, config, s))
+end
+
+defn laterClosing(k, state, closing, name, needs, hooked, config)
+  (** The Closing of LaterHooks, before buffer k closes: the app's once the state keeps it or needs it, else closing, the config's own. *)
+  got = laterOf("Closing", name, needs, hooked, config, state)
+  if value.IsMissing(got) closing(k, state) else dict.GetOr("Closing", closing, got.Hooks)(k, got.State) end
+end
 
 (** The names of the apps of LaterHooks that a state keeps: those whose package runs. A state from before this field has none. *)
 laterKept(state) = dict.GetOr("Later", [], state)
@@ -1470,8 +1478,12 @@ defn laterOf(h, name, needs, hooked, config, state)
   {Hooks: hooked(config), State: s}
 end
 
-(** The keys of the mouse of LaterHooks: each of mouse, the config's, runs the app's for the same event once the state keeps or needs the app. *)
-laterMouse(mouse, name, needs, hooked, config) = dict.Dict([{Key: k, Value: (e, s) -> (if isLater("Mouse", name, needs, s) dict.GetOr(k, mouse[k], dict.GetOr("MouseKeys", () -> mouse, hooked(config))()) else mouse[k] end)(e, s)} for k in dict.Keys(mouse)])
+defn laterMouse(mouse, name, needs, hooked, config)
+  (** The keys of the mouse of LaterHooks: each of mouse, the config's, runs the app's for the same event once the state keeps or needs the app. An app's
+      keys of the mouse are those it wraps of the config's, as the start screen wraps the release: a key the config lacks waits for nothing. *)
+  ofApp(k) = dict.GetOr(k, mouse[k], dict.GetOr("MouseKeys", () -> mouse, hooked(config))())
+  dict.Dict([{Key: k, Value: (e, s) -> (if isLater("Mouse", name, needs, s) ofApp(k) else mouse[k] end)(e, s)} for k in dict.Keys(mouse)])
+end
 
 defn Still(state)
   (** The seconds since the last key, text or mouse event, from the ticks. A state from before this field has none, and reading one it lacks would panic. *)
