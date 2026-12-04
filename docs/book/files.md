@@ -219,12 +219,14 @@ the file says nothing, since a save came after it.
 ![main.ce opened after a crash: the prompt line says main.ce has auto-save data; M-x RecoverThisFile to recover it.](images/files-autosave.png)
 
 A write goes to a new file, on the disk before it takes the name of the old one, so a crash in the middle leaves the old
-auto-save or the new one whole, never a part; a crash at that moment can leave the new file, named `.#cemacs-` and random
-letters, which the first auto-save of a later session removes once it is an hour old. Its cost is a write of the whole text
-at each pause, while no key comes; `cesia run --allow read,write,exec=mktemp bench/autosave.ce FILE FOLDER` measures it
-on the disk of FOLDER. A path too long to be a name,
-over 255 bytes, keeps its end after a hash of the whole path. Two Cemacs open on the same file write the same auto-save, the
-last one winning, as two Emacs do.
+auto-save or the new one whole, never a part; a crash at that moment can leave the new file, named `.#cemacs-` and
+random letters, which the first auto-save of a later session removes once it is an hour old. Its cost is a write of the
+whole text at each pause, put on the disk before the rename: for `core/commands/commands.ce`, 2,044 lines, 7.4 ms on an
+SSD and 67 ms on a hard disk, medians of 21 writes, while no key comes; a key that comes in the middle of one waits for
+its end. Emacs writes its auto-save in place and doesn't wait for the disk, so a power cut can leave it cut short.
+`cesia run --allow read,write,exec=mktemp bench/autosave.ce FILE FOLDER` measures it on the disk of FOLDER. A path too
+long to be a name, over 255 bytes, keeps its end after a hash of the whole path. Two Cemacs open on the same file write
+the same auto-save, the last one winning, as two Emacs do.
 
 ### What Cemacs doesn't write
 
