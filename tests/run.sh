@@ -34,7 +34,7 @@ timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --al
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/repl-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm --allow "exec=$(readlink -f "$(command -v cesia)")" tests/scratch-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=HOME,env=XDG_DATA_HOME tests/dashboard-check.ce
-timeout -s KILL 60 cesia run --allow read,write,exec=mktemp tests/autosave-check.ce
+timeout -s KILL 120 cesia run --allow read,write,exec=mktemp,exec=cesia --allow "exec=$(readlink -f "$(command -v cesia)")" tests/autosave-check.ce
 timeout -s KILL 120 sh tests/autosave-kill.sh
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/sliders-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/inputs-check.ce

@@ -11,6 +11,7 @@ use src/rope
 use src/scratch
 use std/date
 use std/dict
+use std/fiber
 use std/list
 use std/math
 use std/result
@@ -86,8 +87,25 @@ changed(b) = text.IsModified(b) and b.Version != dict.GetOr("AutosavedAt", b.Sav
 (** Has a buffer a write to do, or an auto-save to remove once its text is back to the file's, as undo brings it? *)
 due(b) = isFile(b) and (changed(b) or (written(b) and not text.IsModified(b)))
 
-(** The seconds until a buffer of a file that changed is auto-saved, Delay() with no key, or missing when none waits: the tick the editor needs then. *)
-Wake(state) = if list.Any([due(b) for b in state.Buffers]) list.Max(0.0, Delay() - commands.Still(state)) else missing end
+defn Wake(state)
+  (** The seconds until auto-save needs a tick: commands.PollSeconds() while an auto-save is being written, to take its answer; the rest of Delay() with
+      no key while a buffer of a file changed; else missing, and the editor sleeps. *)
+  if value.IsSome(writing(state))
+    return commands.PollSeconds()
+  end
+  if list.Any([due(b) for b in state.Buffers]) list.Max(0.0, Delay() - commands.Still(state)) else missing end
+end
+
+(** The seconds an auto-save may take to be written, at most: a writer that takes longer is stopped, and the write is said to have failed. *)
+WriteLimit() = 60.0
+
+defn writing(state)
+  (** The auto-save on its way, {Path, Name, Saved, Channel}, or missing: one at a time. A state from before this field has none. *)
+  match state
+    {AutosaveWriting: w} -> w
+    else -> missing
+  end
+end
 
 defn Write(path, words)
   (** Writes the words to the auto-save at path, in its folder, made the person's alone: through a new file, the person's alone too, on the disk before it
@@ -119,7 +137,9 @@ defn Swept(folder, now)
 end
 
 defn kept(k, state)
-  (** The state with buffer k auto-saved, or its auto-save removed when its text is back to the file's. A failure is said once, until the text changes. *)
+  (** The state with the text of buffer k on its way to its auto-save, or its auto-save removed when its text is back to the file's. The write, on the disk
+      before it takes the name, is made by tools/autosave.ce, in a process of its own that a fiber waits for: the editor goes on at once, and no key ever
+      waits for the disk. The first one of a session makes the folder and sweeps it. *)
   b = state.Buffers[k]
   s = state
   s.Buffers[k].AutosavedAt = b.Version
@@ -131,14 +151,46 @@ defn kept(k, state)
   if value.IsMissing(at)
     return s
   end
+  folder = files.FolderOf(at)
   if not dict.Has("AutosaveSwept", s)
-    s.AutosaveSwept = Swept(files.FolderOf(at), sys.Now())
+    made = sys.Mkdir(folder, private = true)
+    if result.IsErr(made)
+      return commands.Say("$(view.BufferName(b)) can't be auto-saved: $(messageOf(made.Error))", s)
+    end
+    s.AutosaveSwept = Swept(folder, sys.Now())
   end
-  wrote = Write(at, rope.Text(b.Rope))
-  if result.IsErr(wrote)
-    return commands.Say("$(view.BufferName(b)) can't be auto-saved: $(messageOf(wrote.Error))", s)
+  ch = fiber.Channel()
+  args = ["run", "--allow", "read=$folder,write=$folder", "$(commands.Home(state))/tools/autosave.ce", at]
+  words = rope.Text(b.Rope)
+  _ = fiber.Spawn(() -> fiber.Send(sys.Run("cesia", args, input = words, timeout = WriteLimit()), ch))
+  s.AutosaveWriting = {Path: at, Name: view.BufferName(b), Saved: b.Saved, Channel: ch}
+  s
+end
+
+defn Finished(state)
+  (** The state once the auto-save on its way is written, if it is: kept for its buffer, which removes it at its save or its close; removed at once when
+      that buffer was saved meanwhile, or closed, since the file holds a newer text or the person chose to lose it. A failure is said once, until the
+      text changes. *)
+  w = writing(state)
+  if value.IsMissing(w)
+    return state
   end
-  s.Buffers[k].Autosaved = at
+  got = fiber.Receive(w.Channel, timeout = 0)
+  if result.IsErr(got)
+    return state
+  end
+  s = state
+  s.AutosaveWriting = missing
+  ran = got.Value
+  if result.IsErr(ran) or ran.Value.Code != 0
+    return commands.Say("$(w.Name) can't be auto-saved: $(if result.IsErr(ran) messageOf(ran.Error) else str.Trim("$(ran.Value.Out)$(ran.Value.Err)") end)", s)
+  end
+  ks = [k for k in 1..value.Len(s.Buffers) if isFile(s.Buffers[k]) and pathOf(s.Buffers[k], s) == w.Path]
+  if value.Len(ks) == 0 or not text.IsModified(s.Buffers[ks[1]]) or s.Buffers[ks[1]].Saved != w.Saved
+    _ = sys.Remove(w.Path)
+    return s
+  end
+  s.Buffers[ks[1]].Autosaved = w.Path
   s
 end
 
@@ -146,14 +198,14 @@ end
 messageOf(e) = if value.IsText(e) e else e.Message end
 
 defn Idle(state)
-  (** The state at a tick: each buffer of a file that changed auto-saved, once no key came for Delay() seconds. *)
-  if commands.Still(state) < Delay()
-    return state
+  (** The state at a tick: the auto-save on its way taken once written, see Finished; then, once no key came for Delay() seconds, the first buffer of a file
+      that changed sent to its auto-save, see kept, and the others at the ticks after it, one at a time. *)
+  s = Finished(state)
+  if commands.Still(s) < Delay() or value.IsSome(writing(s))
+    return s
   end
-  s = state
   for k in 1..value.Len(s.Buffers)
-    b = s.Buffers[k]
-    if due(b)
+    if due(s.Buffers[k]) and value.IsMissing(writing(s))
       s = kept(k, s)
     end
   end

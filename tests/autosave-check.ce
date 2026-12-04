@@ -3,7 +3,8 @@
     undo back to the file's text and the close of a buffer whose changes the person chose to lose remove it; an auto-save of an earlier session is said
     at the open, recovered on y in one step of undo, and kept by a close; a failure is said once; a long path gets a name the system takes; and a
     crash's new files are swept once old. Its auto-saves go to a folder of its own, by the AutosaveFolder of its config, never the person's. It is a
-    script, not a test file: it needs permissions. Run it from the root of cemacs with cesia run --allow read,write,exec=mktemp tests/autosave-check.ce.
+    script, not a test file: it needs permissions. Run it from the root of cemacs with cesia run --allow read,write,exec=mktemp,exec=cesia
+    tests/autosave-check.ce, and the path of cesia as readlink -f gives it in another --allow exec=, as tests/run.sh does.
     It prints ok at the end and stops at the first failure. *)
 use core/commands
 use core/keys
@@ -36,7 +37,20 @@ look = ui.Look(ui.Dark, (w, f) -> value.Len(w) * 8, 19)
 folder = str.Trim(result.Unwrap(sys.Run("mktemp", ["-d"])).Out)
 saves = "$folder/data/cemacs/autosave"
 config = () -> dict.Put("AutosaveFolder", () -> saves, autosave.Hooked(emacs.Config(emacs.Keys)))
-idle = config().Idle
+
+defn idle(state)
+  (** The state after a tick, and once an auto-save it sent is on the disk: the writer, tools/autosave.ce, runs in a process of its own, which the
+      ticks after it take the answer of, as the editor's do; 30 seconds at most. *)
+  s = config().Idle(state)
+  waited = 0.0
+  while value.IsSome(dict.GetOr("AutosaveWriting", missing, s)) and waited < 30.0
+    sys.Sleep(0.01)
+    waited += 0.01
+    s = config().Idle(s)
+  end
+  check(value.IsMissing(dict.GetOr("AutosaveWriting", missing, s)), "the writer of the auto-save answers within 30 seconds")
+  s
+end
 
 defn opened(path)
   (** A state on the file at path, opened as the editor opens one, with the hooks of auto-save, after the first event. *)
@@ -60,6 +74,9 @@ check(not sys.Exists(saves), "nothing is written at the start")
 typed = press.Press(["x"], start)
 _ = idle(rested(1.0, typed))
 check(not sys.Exists(at), "not before a pause of $(autosave.Delay()) seconds")
+sent = config().Idle(rested(autosave.Delay(), typed))
+check(value.IsSome(dict.GetOr("AutosaveWriting", missing, sent)) and config().Wake(sent) == commands.PollSeconds(),
+  "the tick of the pause sends the text to its writer and goes on, then asks for ticks until it answers")
 paused = idle(rested(autosave.Delay(), typed))
 check(result.UnwrapOr("", sys.Read(at)) == wordsOf(typed), "the text is auto-saved after a pause")
 check(math.BitAnd(result.Unwrap(sys.Stat(saves)).Mode, 63) == 0, "the folder of the auto-saves is the person's alone: $(result.Unwrap(sys.Stat(saves)).Mode)")
@@ -89,6 +106,12 @@ back = press.Press(["C-/"], again)
 check(autosave.Wake(rested(autosave.Delay(), back)) == 0.0, "a buffer back to its file's text waits to remove its auto-save")
 cleared = idle(rested(autosave.Delay(), back))
 check(not sys.Exists(at), "and removes it")
+
+(* A save while the writer works: the auto-save it then writes is older than the file, and goes once written. *)
+racing = config().Idle(rested(autosave.Delay(), press.Press(["v"], cleared)))
+check(value.IsSome(dict.GetOr("AutosaveWriting", missing, racing)), "a write is on its way")
+racingSaved = idle(press.Press(["C-x", "C-s"], racing))
+check(not sys.Exists(at) and value.IsMissing(dict.GetOr("Autosaved", missing, racingSaved.Buffers[1])), "a save during the write removes what it writes")
 
 (* The close of a buffer whose changes the person chose to lose removes it. *)
 dirty = idle(rested(autosave.Delay(), press.Press(["w"], cleared)))
