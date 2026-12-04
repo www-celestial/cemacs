@@ -465,6 +465,38 @@ commands.Setting("CheckDelay", () -> 0.5, {Config: () -> {CheckDelay: () -> 2.0}
 commands.Setting("CheckDelay", () -> 0.5, {}) --> 0.5
 ```
 
+### An app that loads at its first use
+
+Cesia reads a package the first time something of it runs, not at its `use`. Calling an app's `Keys()` and `Hooked` in the
+config is such a time: a start then reads the whole app, as it would read the 700 lines of the start screen. To keep a large
+app off the start, name it instead. [keys.Later] binds a key to a command by its full name, which the hints, `C-h k` and `M-x`
+read from the source without loading anything, and runs the command only when the key comes:
+
+```cesia
+use core/keys
+
+upper = keys.Later("str.Upper", s -> s + "!")
+keys.Ran(upper, "hi") --> "hi!"
+keys.Documented(upper) --> "str.Upper"
+keys.NameOf(upper) --> "Upper"
+```
+
+[commands.LaterHooks] leaves the hooks of the config as they are until `needs`, a function of yours, says that the app needs
+its own, from the name of the hook and the state; from then on it gives those of the app's `Hooked`, and the state keeps the
+app's name in its `Later`, so that they stay. `needs` reads only what a start loads already, a setting or the buffers. Until
+the app loads, `wakes` adds its wait to the config's `Wake`, so that a tick comes when the app is due:
+
+```cesia
+use core/commands
+use std/dict
+
+mine = commands.LaterHooks({Idle: s -> s}, "mine", (hook, s) -> s.N > 1, config -> {Idle: s -> dict.Put("N", s.N * 10, s)})
+mine.Idle({N: 1}).N --> 1
+mine.Idle({N: 2}).N --> 20
+mine.Idle({N: 2}).Later --> ["mine"]
+commands.LaterHooks({}, "mine", (hook, s) -> false, c -> c, wakes = s -> 0.5).Wake({}) --> 0.5
+```
+
 ## Reloading Cemacs while it runs
 
 `cesia do dev`, from the folder of Cemacs, runs it under `--watch`: at each save of one of its files, those of `user/` too,
