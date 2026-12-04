@@ -5620,8 +5620,11 @@ end
 RestDelay() = 0.5
 
 defn Wake(state)
-  (** The seconds until the current buffer rests, when its cells are to be read again: at once for one never read, the rest of RestDelay() for one
-      whose text changed since, missing for one read in this version or that is no file of Cesia. The tick then is the one the cells need. *)
+  (** The seconds until the current buffer rests, when its cells are to be read again: the rest of RestDelay() for one whose text changed since it was
+      read, at once for one never read that may have cells, missing for one read in this version, one that is no file of Cesia, and one never read with
+      no run and no %% in its text, which a marker of a cell needs: *scratch* as it starts, or a file just opened, asks for no tick, and the editor
+      starts, draws and sleeps with none. The tick then is the one the cells need. Nothing of this runs before the first frame, since sdl.Run asks for
+      the wake only after drawing it; a buffer never read is read at the first tick that comes, as the one of the check, and a %% typed asks for one. *)
   k = state.Current
   if k > value.Len(state.Buffers)
     return missing
@@ -5630,7 +5633,10 @@ defn Wake(state)
   if not runsCesia(b) or dict.GetOr("CellsSeen", -1, b) == b.Version
     return missing
   end
-  if dict.Has("CellsSeen", b) list.Max(0.0, RestDelay() - commands.Still(state)) else 0.0 end
+  if dict.Has("CellsSeen", b)
+    return list.Max(0.0, RestDelay() - commands.Still(state))
+  end
+  if value.IsMissing(runOf(b)) and value.IsMissing(rope.Find("%%", 0, b.Rope)) missing else 0.0 end
 end
 
 defn rested(k, state)
