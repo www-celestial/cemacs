@@ -20,7 +20,7 @@ use std/value
 look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
 cell = {Width: 8, Height: 19}
 (** A config of keys with the hooks of the start screen. *)
-hooked(keys) = Hooked(emacs.Config(() -> keys))
+hooked(bindings) = Hooked(emacs.Config(() -> bindings))
 (** The keys of Emacs, of the start screen and of help, as src/cemacs.ce merges them, with the hooks of the start screen. *)
 config() = hooked(help.WithHelp(dict.Merge(emacs.Keys(), Keys())))
 
@@ -171,13 +171,13 @@ isNoticedNormal() = value.Equal(Of(noted(["/p/x/../a.ce"])).Files, ["/p/a.ce"])
 (** Nothing is due where there is no file to keep it in: a person with no folder of data, or a state made without the hooks. *)
 isNotDueNowhere() = not Moving(noted(["/p/a.ce"])) and Moving(dict.Put("Dashboard", dict.Put("Path", "/d/recent.txt", Of(noted(["/p/a.ce"]))), noted(["/p/a.ce"])))
 (** At the start, the first frame shows the keys of Entries(), and the first tick looks for them in the bindings: a key moved since shows there. *)
-defn startedWith(checked, keys)
+defn startedWith(checked, bindings)
   (** The start screen over *scratch* on these keys, its keys looked for in them or not. *)
   s = view.Start([scratch.Buffer("/d/cemacs/scratch.ce", "x = 1", 0.0)], look, cell, 800, 600)
-  s.Config = () -> hooked(keys)
+  s.Config = () -> hooked(bindings)
   commands.Settled(shown(checked, dict.Put("Dashboard", Blank(), s)))
 end
-startedUnchecked(keys) = startedWith(false, keys)
+startedUnchecked(bindings) = startedWith(false, bindings)
 moved() = dict.Put("C-x C-f", commands.Save, help.WithHelp(dict.Merge(emacs.Keys(), Keys())))
 ticked(state) = commands.Update({Kind: "tick", Seconds: 0.01}, state)
 isCheckedAtTick() = str.Contains("C-x C-f", wordsOf(startedUnchecked(moved()))) and Moving(startedUnchecked(moved())) and

@@ -67,17 +67,23 @@ defn chordOf(e, bindings)
   if value.IsMissing(e.Bound)
     return ""
   end
-  if dict.Has(e.Chord, bindings) and isBound(bindings[e.Chord], e.Bound)
+  if dict.Has(e.Chord, bindings) and isBound(bindings[e.Chord], e)
     return e.Chord
   end
-  others = [k for k in list.Sort(dict.Keys(bindings)) if isBound(bindings[k], e.Bound)]
+  others = [k for k in list.Sort(dict.Keys(bindings)) if isBound(bindings[k], e)]
   if value.Len(others) == 0 "" else list.SortBy(k -> value.Len(str.Split(" ", k)), others)[1] end
 end
 
-(** Does a binding run the Bound of an entry: the function itself, or the command of keys.Later with its name? *)
-isBound(binding, bound) = binding == bound or (value.IsText(bound) and keys.Documented(binding) == bound)
+(** Does a binding run the Bound of an entry: the function itself; or for a command of this package, named by its Bound, the command of keys.Later with
+    that name, as src/start binds it, or its Run, as Keys() and a config of the person's may bind it? *)
+isBound(binding, e) = binding == e.Bound or (value.IsText(e.Bound) and (binding == e.Run or keys.Documented(binding) == e.Bound))
 
-(** The key that runs each entry anywhere, by its Key, as the bindings give them: see chordOf. *)
+(** The key that runs each entry anywhere, by its Key, as the bindings give them: see chordOf.
+
+      Chords({"C-c f r": RecentFiles}).r --> "C-c f r"
+      Chords({"C-c f r": keys.Later("dashboard.RecentFiles", s -> RecentFiles(s))}).r --> "C-c f r"
+      Chords({"C-c r": keys.Later("dashboard.RecentFiles", s -> RecentFiles(s))}).r --> "C-c r"
+      Chords({"C-c f r": keys.Later("dashboard.RecentProjects", s -> RecentProjects(s))}).r --> "" *)
 Chords(bindings) = dict.Dict([{Key: e.Key, Value: chordOf(e, bindings)} for e in Entries()])
 
 (* ---- The screen, as rows of a list: pure, so that the tests read it at any size *)
