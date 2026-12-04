@@ -1411,6 +1411,68 @@ defn hooks(state)
   {Idle: dict.GetOr("Idle", s -> s, c), Saved: dict.GetOr("Saved", s -> s, c), Moving: dict.GetOr("Moving", s -> false, c), Wake: dict.GetOr("Wake", s -> missing, c)}
 end
 
+(* ---- Apps whose package loads at its first use: a key names its command, see keys.Later; the hooks of an app wait for what needs them. *)
+
+(** The hooks of an app that take the state and give it. *)
+stateHooks = ["Start", "Idle", "Settle", "Saved", "End"]
+
+defn LaterHooks(config, name, needs, hooked, wakes = s -> missing)
+  (** config with the hooks of an app whose package loads at its first use, as the auto-save of src/autosave: until needs(hook, state) holds, the hooks
+      are config's own, and nothing of the package runs or loads; from the first hook where it holds, those of hooked(config), the package's Hooked, and
+      the state keeps name in its Later, for itself and every state after it. needs is asked with the name of the hook, "Start", "Idle", "Settle",
+      "Saved", "End", "Closing", "Wake", "Moving" or "Mouse", and reads the state with the code that a start loads already: a setting, a buffer
+      changed, a file opened. Wake, Moving and the keys of the mouse, which give no state, ask the package while needs holds, before a hook keeps it.
+      Until then, wakes(state) adds its wait to the config's, so that a tick comes when the app is due: after the frame of the event that made it due,
+      an app is read in the tick after it, which keys don't wait for. The hooks are made from config at each call: a config that user/ changes is the
+      one under them.
+
+        c = LaterHooks({Idle: s -> s}, "x", (h, s) -> s.N > 1, c -> {Idle: s -> dict.Put("N", s.N * 10, s)})
+        c.Idle({N: 1}).N --> 1
+        c.Idle({N: 2}).N --> 20
+        c.Idle(c.Idle({N: 2})).N --> 200
+        LaterHooks({}, "x", (h, s) -> false, c -> c, wakes = s -> 0.5).Wake({}) --> 0.5 *)
+  c = config
+  for h in stateHooks
+    c = dict.Put(h, laterHook(h, dict.GetOr(h, s -> s, config), name, needs, hooked, config), c)
+  end
+  closing = dict.GetOr("Closing", (k, s) -> s, config)
+  c.Closing = (k, s) -> (got -> if value.IsMissing(got) closing(k, s) else dict.GetOr("Closing", closing, got.Hooks)(k, got.State) end)(laterOf("Closing", name, needs, hooked, config, s))
+  moving = dict.GetOr("Moving", s -> false, config)
+  c.Moving = s -> (on -> if on dict.GetOr("Moving", moving, hooked(config))(s) else moving(s) end)(isLater("Moving", name, needs, s))
+  wake = dict.GetOr("Wake", s -> missing, config)
+  c.Wake = s -> (on -> if on dict.GetOr("Wake", wake, hooked(config))(s) else Earliest(wake(s), wakes(s)) end)(isLater("Wake", name, needs, s))
+  mouse = dict.GetOr("MouseKeys", () -> dict.Dict(), config)
+  c.MouseKeys = () -> laterMouse(mouse(), name, needs, hooked, config)
+  c
+end
+
+(** The hook h of LaterHooks: the one of the app once the state keeps it or needs it, else base, the config's own. *)
+laterHook(h, base, name, needs, hooked, config) = s -> (got -> if value.IsMissing(got) base(s) else dict.GetOr(h, base, got.Hooks)(got.State) end)(laterOf(h, name, needs, hooked, config, s))
+
+(** The names of the apps of LaterHooks that a state keeps: those whose package runs. A state from before this field has none. *)
+laterKept(state) = dict.GetOr("Later", [], state)
+
+(** Does the app of LaterHooks run at hook h: does the state keep its name, or need it? *)
+isLater(h, name, needs, state) = name in laterKept(state) or needs(h, state)
+
+defn laterOf(h, name, needs, hooked, config, state)
+  (** The hooks of the app of LaterHooks at hook h, one that gives the state, {Hooks, State} with the state that keeps its name, or missing while nothing
+      needs them. *)
+  kept = laterKept(state)
+  if name in kept
+    return {Hooks: hooked(config), State: state}
+  end
+  if not needs(h, state)
+    return missing
+  end
+  s = state
+  s.Later = list.Append(name, kept)
+  {Hooks: hooked(config), State: s}
+end
+
+(** The keys of the mouse of LaterHooks: each of mouse, the config's, runs the app's for the same event once the state keeps or needs the app. *)
+laterMouse(mouse, name, needs, hooked, config) = dict.Dict([{Key: k, Value: (e, s) -> (if isLater("Mouse", name, needs, s) dict.GetOr(k, mouse[k], dict.GetOr("MouseKeys", () -> mouse, hooked(config))()) else mouse[k] end)(e, s)} for k in dict.Keys(mouse)])
+
 defn Still(state)
   (** The seconds since the last key, text or mouse event, from the ticks. A state from before this field has none, and reading one it lacks would panic. *)
   match state
@@ -1488,7 +1550,7 @@ defn ran(f, state)
   (** The state after f, a command. A chain of cuts ends here unless the command cut a line, whatever function it is. *)
   s = state
   s.Chain = if state.Chain wasCut() else false end
-  after = f(s)
+  after = keys.Ran(f, s)
   after.Chain = after.Chain == true
   after
 end

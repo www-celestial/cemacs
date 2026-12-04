@@ -2,6 +2,7 @@
     so for each first key of a pair; M-x lists every command by its name. Typing filters them, and enter runs the one under the cursor. *)
 use core/color
 use core/commands
+use core/keys
 use core/lists
 use std/text as str
 use std/cesia
@@ -30,8 +31,9 @@ end
 
 defn described(f)
   (** What the documentation of a function says of it, read once: {Full, Name, Text}, its name with its package as cesia doc writes it, commands.Save, its
-      name without, as the hint band shows it, Save, and the first line of its text; or missing for a function without documentation, as s -> ... *)
-  doc = cesia.Doc(f)
+      name without, as the hint band shows it, Save, and the first line of its text; or missing for a function without documentation, as s -> ... A
+      command of keys.Later is read by its name, from its source: its package doesn't load. *)
+  doc = cesia.Doc(keys.Documented(f))
   if value.IsMissing(doc)
     return missing
   end
@@ -67,8 +69,7 @@ end
 
 defn run(key, state)
   (** Enter: the list closes, and the command of the key under the cursor runs, as if the key were pressed. *)
-  f = commands.Bindings(state)[key]
-  f(commands.ToBuffer(lists.Of(state.Buffers[state.Current]).Back, state))
+  keys.Ran(commands.Bindings(state)[key], commands.ToBuffer(lists.Of(state.Buffers[state.Current]).Back, state))
 end
 
 (* ---- A command by its name *)
@@ -152,5 +153,5 @@ defn ran(full, found, state)
   (** Enter in M-x: the list closes, the command runs in the buffer the list was opened from, and M-x keeps it first among those it ran. *)
   s = commands.ToBuffer(lists.Of(state.Buffers[state.Current]).Back, state)
   s = dict.Put("ByName", list.Take(RecentMost(), list.Prepend(full, [n for n in recentOf(s) if n != full])), s)
-  found[full].Run(s)
+  keys.Ran(found[full].Run, s)
 end

@@ -34,6 +34,24 @@ isFirst(chords, bindings) = list.Any(list.Map(k -> str.StartsWith("$chords ", k)
 (** Is this binding a command, rather than the name of a group, as "C-c f": "files"? *)
 isCommand(v) = not value.IsText(v)
 
+defn Later(name, run)
+  (** A command of a package that loads at its first run rather than at the start: name, its full name as cesia doc writes it, "dashboard.StartScreen",
+      by which the hints, C-h k and M-x read its documentation from the source, which loads nothing; run, the function that calls it, as
+      s -> dashboard.StartScreen(s), whose first call is the first use of its package. A key bound to one runs as one bound to the function would.
+
+        Ran(Later("str.Upper", s -> s + "!"), "hi") --> "hi!"
+        NameOf(Later("str.Upper", s -> s)) --> "Upper" *)
+  {Later: name, Run: run}
+end
+
+(** What the documentation of a command is read by: the function itself, or the full name of a Later.
+
+      Documented(Later("str.Upper", s -> s)) --> "str.Upper" *)
+Documented(f) = if value.IsDict(f) f.Later else f end
+
+(** What a command gives for a state: f(state), or for a Later, what its function gives. *)
+Ran(f, state) = if value.IsDict(f) f.Run(state) else f(state) end
+
 defn Lookup(pending, chord, bindings)
   (** What a chord means in bindings, a dictionary from keys to functions, after the pending keys, which are "" if there are none: {Command} with the
       function, {Pending} with the keys typed so far, or {Unknown} with the text of the keys that mean nothing. Keys are chords with a space between: one chord
@@ -57,7 +75,7 @@ defn NameOf(f)
       is "a function".
 
         NameOf(str.Lower) --> "Lower" *)
-  doc = cesia.Doc(f)
+  doc = cesia.Doc(Documented(f))
   if value.IsMissing(doc) "a function" else list.Last(str.Split(".", str.Split("(", str.Split("\n", doc)[1])[1])) end
 end
 
