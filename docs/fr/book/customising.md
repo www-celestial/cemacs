@@ -84,7 +84,7 @@ terminal.
 | `core/` | le core (le cœur de l'éditeur) : le buffer, les touches, la frame, les fichiers, les commandes, l'exécution d'un programme. Il ne lie aucune touche et ne connaît aucune app. |
 | `src/emacs/` | les touches d'Emacs et les réglages |
 | `src/buffers/`, `src/folders/`, `src/project/`, `src/check/`, `src/output/`, `src/help/` | les apps : la liste des buffers, le gestionnaire de dossiers, les fichiers d'un projet, la vérification, la sortie comme liste, les listes de `?` |
-| `src/scratch/`, `src/dashboard/` | `*scratch*`, et l'écran de démarrage avec les fichiers et les projets récents |
+| `src/scratch/`, `src/dashboard/`, `src/start/` | `*scratch*`, l'écran de démarrage avec les fichiers et les projets récents, et ce qu'un démarrage en lit : ses touches et ses hooks, qui chargent `src/dashboard` à son premier usage |
 | `src/rope/`, `src/history/`, `src/sdl/`, `src/ui/` | la rope, l'historique d'annulation, la fenêtre par SDL3, le thème et les rectangles |
 | `src/cemacs.ce` | le programme : il fusionne les touches de chaque app, fait la config, la donne à votre `Changed`, et ouvre la fenêtre |
 | `tools/user-template/` | le template à partir duquel `user/` est créé |
@@ -95,7 +95,6 @@ Voici `src/cemacs.ce`, sans ses commentaires :
 ```cesia norun
 use src/buffers
 use src/check
-use src/dashboard
 use src/emacs
 use core/editor
 use src/folders
@@ -105,15 +104,16 @@ use src/notebook
 use src/output
 use src/project
 use src/scratch
+use src/start
 use user/config as user
 use std/dict
 use std/io
 
-Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()),
-  check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), dashboard.Keys())
+Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()),
+  check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), help.Keys()), start.Keys())
 
 defn Config()
-  c = user.Changed(dashboard.Hooked(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))
+  c = user.Changed(start.Hooked(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))
   keys = c.Keys
   c.Keys = () -> help.WithHelp(keys())
   c
@@ -125,7 +125,7 @@ io.Print(editor.Start(Config))
 [dict.Merge] donne le dernier mot aux touches de son second argument : pour une touche présente dans deux apps, c'est la
 plus tardive qui gagne. `use user/config as user` charge votre config, comme le package nommé ici `user`, et `Config`
 donne à son `Changed` la config de Cemacs : les touches des apps, les réglages et les touches de [src/emacs] et les hooks
-de [check.Hooked], [folders.Hooked], [notebook.Hooked], [ide.Hooked], [scratch.Hooked] et [dashboard.Hooked], chacun
+de [check.Hooked], [folders.Hooked], [notebook.Hooked], [ide.Hooked], [scratch.Hooked] et [start.Hooked], chacun
 par-dessus le précédent. Après votre `Changed`, [help.WithHelp] ajoute `?` après chaque prefix key des touches qu'il a rendues,
 les vôtres comprises, ce qui liste les touches qui la suivent.
 

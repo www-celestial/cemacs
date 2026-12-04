@@ -1,6 +1,7 @@
 (** Tests of the start screen that need no file and no window: run with cesia test src. What reads and writes recent.txt, and the files still there, are in
     tests/dashboard-check.ce; the start of bin/cemacs in tests/start-check.sh. *)
 use core/commands
+use core/keys
 use core/lists
 use core/press
 use core/text
@@ -91,6 +92,17 @@ isCut() = (l -> str.Contains("1   averyveryverylongn…  …ep/deep/", l) and st
 (* ---- The keys that the start screen shows are those bound now *)
 
 isChordsBound() = Chords(help.WithHelp(dict.Merge(emacs.Keys(), Keys())))["f"] == "C-x C-f" and Chords(emacs.Keys())["r"] == "" and Chords(emacs.Keys())["s"] == ""
+(** A command of this package that src/cemacs.ce binds by keys.Later, by its name, shows its key as the function itself would. *)
+isChordsLater() = Chords({"C-c f r": keys.Later("dashboard.RecentFiles", s -> RecentFiles(s)), "C-c z": keys.Later("dashboard.Other", s -> s)})["r"] == "C-c f r" and
+  Chords({"C-c z": keys.Later("dashboard.Other", s -> s)})["r"] == ""
+(** A start screen that loads after the start keeps what it finds: a state that has its Dashboard keeps it. *)
+isReadyKeeps() = value.Equal(Of(ready(dict.Put("Dashboard", dict.Put("Last", "/p/a.ce", Blank()), {}))).Last, "/p/a.ce")
+(** The files made current before the package loaded are noted in their order, the last first, once each, and RecentSeen goes. *)
+isCaught() = (s -> value.Equal(Of(s).Files, ["/p/b.ce", "/p/a.ce"]) and value.Equal(Of(s).Fresh, ["/p/b.ce", "/p/a.ce"]) and Of(s).Last == "/p/b.ce" and
+  not dict.Has("RecentSeen", s))(Caught({Dashboard: Blank(), RecentSeen: ["/p/a.ce", "/p/b.ce"]}))
+(** After them, the Settle of the start screen doesn't note again the file still current. *)
+isCaughtOnce() = value.Equal(Of(Noticed(dict.Put("Buffers", [text.Of("", "/p/b.ce")], dict.Put("Current", 1, Caught({Dashboard: Blank(), RecentSeen: ["/p/a.ce",
+  "/p/b.ce"]}))))).Fresh, ["/p/b.ce", "/p/a.ce"])
 isChordsMoved() = Chords(dict.Put("C-x C-f", commands.Save, dict.Merge(emacs.Keys(), Keys())))["f"] == "C-c f f"
 
 (* ---- The buffer and its keys *)
@@ -143,8 +155,9 @@ isKeepable() = IsKeepable("/a b/c.ce") and not IsKeepable("a.ce") and not IsKeep
 isStorePath() = StorePath("/x", "/h") == "/x/cemacs/recent.txt" and value.IsMissing(StorePath(missing, missing))
 
 defn noted(paths)
-  (** The editor on these files, one after the other made current, each through the Settle of the start screen. *)
-  s = view.Start([text.Of("", p) for p in paths], look, cell, 800, 600)
+  (** The editor on these files, one after the other made current, each through the Settle of the start screen, which keeps nothing on the disk: a person
+      with no folder of data, as Blank() is. *)
+  s = dict.Put("Dashboard", Blank(), view.Start([text.Of("", p) for p in paths], look, cell, 800, 600))
   s.Config = config
   for k in 1..value.Len(paths)
     s.Current = k

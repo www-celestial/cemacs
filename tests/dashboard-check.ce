@@ -14,6 +14,7 @@ use src/emacs
 use src/help
 use src/rope
 use src/scratch
+use src/start
 use src/ui
 use std/bug
 use std/dict
@@ -140,6 +141,45 @@ check(view.BufferName(here(startedWith("start", []))) == "*start*", "the start s
 check(view.BufferName(here(startedWith("scratch", []))) == "*scratch*" and value.Len(startedWith("scratch", []).Buffers) == 1, "*scratch*, as before the start screen")
 check(view.BufferName(here(startedWith("empty", []))) == "untitled" and value.Len(startedWith("empty", []).Buffers) == 2, "an empty buffer, *scratch* after it")
 check(here(startedWith("start", [a])).Path == a, "a start with a file shows the file")
+
+(* The start screen as src/cemacs.ce adds it, through src/start, its package loaded at its first use: a start with files keeps their paths, a tick before
+   the rest loads nothing, the first rest loads it, notes them in their order and writes them where the person's data is, here XDG_DATA_HOME, a folder of
+   the run; then the start screen notes the files itself. *)
+check(value.IsSome(sys.Env("XDG_DATA_HOME")), "XDG_DATA_HOME is a folder of the run")
+own = dashboard.StorePath(sys.Env("XDG_DATA_HOME"), sys.Env("HOME"))
+_ = sys.Run("rm", ["-f", own])
+later = () -> start.Hooked(scratch.Hooked(emacs.Config(() -> help.WithHelp(dict.Merge(emacs.Keys(), start.Keys())))))
+defn opened(paths)
+  (** The editor on these files, through the hooks of src/start, each made current after the other, with no tick yet. *)
+  s = view.Start([text.Of("x\n", p) for p in paths], look, {Width: 8, Height: 19}, 800, 600)
+  s.Config = later
+  for k in 1..value.Len(paths)
+    s.Current = k
+    s = commands.Settled(s)
+  end
+  s
+end
+s = opened([a, c])
+check(not dict.Has("Dashboard", s) and value.Equal(s.RecentSeen, [a, c]), "the files made current are kept before the package loads")
+early = later().Idle(dict.Put("Still", 0.5, s))
+check(not dict.Has("Dashboard", early) and not sys.Exists(own), "a tick before the rest loads nothing and writes nothing")
+rested = later().Idle(dict.Put("Still", scratch.KeepDelay(), s))
+check("dashboard" in rested.Later and not dict.Has("RecentSeen", rested), "the first rest loads the start screen")
+check(value.Equal(dashboard.Read(own).Files, [c, a]) and value.Equal(dashboard.Read(own).Projects, [project]), "it writes the files seen, the last first, and their project")
+rested.Current = 1
+moved = commands.Settled(rested)
+check(value.Equal(dashboard.Of(moved).Fresh, [a]) and not dict.Has("RecentSeen", moved), "then the start screen notes the files itself")
+ended = later().End(commands.Settled(opened([b])))
+check(dashboard.Read(own).Files[1] == b, "a start that ends before the rest writes its files at the end")
+fromKey = press.Press(["C-c", "f", "r"], opened([c]))
+check(view.BufferName(here(fromKey)) == "Recent files" and dict.Has("Dashboard", fromKey) and later().Wake(fromKey) == dashboard.Wake(fromKey),
+  "C-c f r loads the start screen, and its hooks are the start screen's from then on")
+s = view.Start([text.Of("", missing)], look, {Width: 8, Height: 19}, 800, 600)
+s.Config = () -> dict.Put("StartShows", () -> "scratch", later())
+check(not dict.Has("Dashboard", later().Start(s)), "a start on *scratch* loads nothing of the start screen")
+s.Config = later
+check(view.BufferName(here(later().Start(s))) == "*start*", "a start with no file shows the start screen")
+_ = sys.Run("rm", ["-f", own])
 
 _ = sys.Run("rm", ["-rf", folder])
 io.Print("ok")

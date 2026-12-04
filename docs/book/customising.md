@@ -81,7 +81,7 @@ template at its next start. [Troubleshooting](troubleshooting.md#at-start) lists
 | `core/` | the core: the buffer, the keys, the frame, the files, the commands, the run of a program. It binds no key and knows no app. |
 | `src/emacs/` | the keys of Emacs and the settings |
 | `src/buffers/`, `src/folders/`, `src/project/`, `src/check/`, `src/output/`, `src/help/` | the apps: the list of buffers, the folder manager, the files of a project, the check, the output as a list, the `?` lists |
-| `src/scratch/`, `src/dashboard/` | `*scratch*`, and the start screen with the recent files and projects |
+| `src/scratch/`, `src/dashboard/`, `src/start/` | `*scratch*`, the start screen with the recent files and projects, and what a start reads of it: its keys and hooks, which load `src/dashboard` at its first use |
 | `src/rope/`, `src/history/`, `src/sdl/`, `src/ui/` | the rope, the undo history, the window through SDL3, the theme and the rectangles |
 | `src/cemacs.ce` | the program: it merges the keys of every app, makes the config, gives it to your `Changed`, and opens the window |
 | `tools/user-template/` | the template that `user/` is made from |
@@ -92,7 +92,6 @@ Here is `src/cemacs.ce`, its comments left out:
 ```cesia norun
 use src/buffers
 use src/check
-use src/dashboard
 use src/emacs
 use core/editor
 use src/folders
@@ -102,15 +101,16 @@ use src/notebook
 use src/output
 use src/project
 use src/scratch
+use src/start
 use user/config as user
 use std/dict
 use std/io
 
-Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()),
-  check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), dashboard.Keys())
+Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()),
+  check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), help.Keys()), start.Keys())
 
 defn Config()
-  c = user.Changed(dashboard.Hooked(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))
+  c = user.Changed(start.Hooked(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))
   keys = c.Keys
   c.Keys = () -> help.WithHelp(keys())
   c
@@ -122,7 +122,9 @@ io.Print(editor.Start(Config))
 [dict.Merge] gives the keys of its second argument the last word, so for a key in two apps, the later one wins.
 `use user/config as user` loads your config, as the package named `user` here, and `Config` gives its `Changed` the config
 of Cemacs: the keys of the apps, the settings and keys of [src/emacs] and the hooks of [check.Hooked], [folders.Hooked],
-[notebook.Hooked], [ide.Hooked], [scratch.Hooked] and [dashboard.Hooked], each over the one before. After your `Changed`,
+[notebook.Hooked], [ide.Hooked], [scratch.Hooked] and [start.Hooked], each over the one before. The start screen's keys and hooks
+name its package, which loads at its first use, so that a start with a file doesn't read its 700 lines: see
+[An app that loads at its first use](#an-app-that-loads-at-its-first-use). After your `Changed`,
 [help.WithHelp] adds `?` after every prefix key of the keys it gave, yours too, which lists the keys that follow it.
 
 Cesia stops when a folder that `cesia.toml` names among those of the code is missing, and `cesia.toml` names `user`. So in a
@@ -438,7 +440,7 @@ An app that needs to hear of time, or of saves, as the check does, goes through 
 | `Settle(state)` | after each event, before the screen follows: what an app derives from the buffers, made right before the frame, as the cells make again the fold of a file shown as an app |
 
 [check.Hooked] sets `Idle`, `Saved` and `Wake`, [notebook.Hooked] `Moving` and `Settle` too, and [dashboard.Hooked] `Idle`, `Wake`
-and `Settle`, to keep the recent files and to tell the time of the start. A config without them has hooks that do
+and `Settle`, to keep the recent files and to tell the time of the start, through [start.Hooked], which loads it at its first use. A config without them has hooks that do
 nothing. To add your own beside those of the check,
 wrap them, so that both run:
 
@@ -510,6 +512,11 @@ mine.Idle({N: 2}).N --> 20
 mine.Idle({N: 2}).Later --> ["mine"]
 commands.LaterHooks({}, "mine", (hook, s) -> false, c -> c, wakes = s -> 0.5).Wake({}) --> 0.5
 ```
+
+[src/start] does this for the start screen: its keys name the commands of [src/dashboard], and its `needs` holds at a start
+with no file, unless `StartShows` says `"scratch"`, at the first rest of a second after a file opened, which its `wakes` asks
+for, and at the end. Until then its `Settle` keeps the paths of the files made current, a few words of code, and the start
+screen notes them when it loads. A start with a file, or on `*scratch*`, reads nothing of `src/dashboard`.
 
 ## Reloading Cemacs while it runs
 
