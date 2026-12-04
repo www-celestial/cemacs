@@ -474,11 +474,12 @@ read from the source without loading anything, and runs the command only when th
 
 ```cesia
 use core/keys
+use std/text as str
 
-upper = keys.Later("str.Upper", s -> s + "!")
-keys.Ran(upper, "hi") --> "hi!"
-keys.Documented(upper) --> "str.Upper"
-keys.NameOf(upper) --> "Upper"
+named = keys.Later("keys.NameOf", f -> keys.NameOf(f))
+keys.Ran(named, str.Lower) --> "Lower"
+keys.Documented(named) --> "keys.NameOf"
+keys.NameOf(named) --> "NameOf"
 ```
 
 [commands.LaterHooks] leaves the hooks of the config as they are until `needs`, a function of yours, says that the app needs

@@ -39,14 +39,14 @@ defn Later(name, run)
       by which the hints, C-h k and M-x read its documentation from the source, which loads nothing; run, the function that calls it, as
       s -> dashboard.StartScreen(s), whose first call is the first use of its package. A key bound to one runs as one bound to the function would.
 
-        Ran(Later("str.Upper", s -> s + "!"), "hi") --> "hi!"
-        NameOf(Later("str.Upper", s -> s)) --> "Upper" *)
+        Ran(Later("keys.NameOf", f -> NameOf(f)), str.Lower) --> "Lower"
+        NameOf(Later("keys.NameOf", f -> NameOf(f))) --> "NameOf" *)
   {Later: name, Run: run}
 end
 
 (** What the documentation of a command is read by: the function itself, or the full name of a Later.
 
-      Documented(Later("str.Upper", s -> s)) --> "str.Upper" *)
+      Documented(Later("keys.NameOf", f -> NameOf(f))) --> "keys.NameOf" *)
 Documented(f) = if value.IsDict(f) f.Later else f end
 
 (** What a command gives for a state: f(state), or for a Later, what its function gives. *)
