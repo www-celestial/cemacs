@@ -214,7 +214,9 @@ Opening a file whose auto-save is newer than the file says so on the prompt line
 RecoverThisFile to recover it`. Then `M-x RecoverThisFile` asks `Recover the auto-save of main.ce, from 2026-12-03 14:05? (y
 or n)`; `y` puts its text in the buffer, as one step of undo, so `C-/` takes it back, and the buffer stays not saved until
 `C-x C-s`, which removes the auto-save. Closing the buffer without recovering keeps it, for later; an auto-save older than
-the file says nothing, since a save came after it.
+the file says nothing, since a save came after it. The code of auto-save, `src/autosave`, loads at the first tick after a
+file opens, right after its first frame, through `src/autosavehooks`, which looks then: a start with no file reads none of
+it (see [An app that loads at its first use](customising.md#an-app-that-loads-at-its-first-use)).
 
 ![main.ce opened after a crash: the prompt line says main.ce has auto-save data; M-x RecoverThisFile to recover it.](images/files-autosave.png)
 

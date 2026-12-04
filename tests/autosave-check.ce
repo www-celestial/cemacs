@@ -6,10 +6,12 @@
     script, not a test file: it needs permissions. Run it from the root of cemacs with cesia run --allow read,write,exec=mktemp tests/autosave-check.ce.
     It prints ok at the end and stops at the first failure. *)
 use core/commands
+use core/keys
 use core/press
 use core/text
 use core/view
 use src/autosave
+use src/autosavehooks
 use src/emacs
 use src/rope
 use src/ui
@@ -104,6 +106,15 @@ _ = result.Unwrap(sys.SetModified(file, sys.Now() - 100.0))
 earlier = opened(file)
 check(messageOf(earlier) == "a.ce has auto-save data; M-x RecoverThisFile to recover it", "the open says that a newer auto-save is there: $(messageOf(earlier))")
 check(not str.Contains("auto-save", messageOf(press.Press(["C-f"], quiet(earlier)))), "it says so once, at the first look")
+(* As src/cemacs.ce adds auto-save, through src/autosavehooks: the open loads nothing, and the tick it asks for at once after its frame loads the package,
+   which says it then. *)
+later = () -> dict.Put("AutosaveFolder", () -> saves, autosavehooks.Hooked(emacs.Config(emacs.Keys)))
+lazy = commands.Settled(commands.OpenAll([file], dict.Put("Config", later, view.Start([text.Of("", missing)], look, {Width: 8, Height: 19}, 800, 600))))
+check(not str.Contains("auto-save", messageOf(lazy)) and not dict.Has("Later", lazy) and later().Wake(lazy) == 0.0, "through src/autosavehooks, the open loads nothing")
+ticked = later().Idle(lazy)
+check("autosave" in ticked.Later and messageOf(ticked) == "a.ce has auto-save data; M-x RecoverThisFile to recover it", "and the tick after it says so: $(messageOf(ticked))")
+check(str.StartsWith("Recover the auto-save of a.ce, from ", keys.Ran(later().Commands()["RecoverThisFile"], quiet(lazy)).Prompt.Label),
+  "RecoverThisFile of M-x, by its name, loads it and asks")
 _ = press.Press(["C-x", "k"], earlier)
 check(sys.Exists(at), "a close keeps an auto-save that this session didn't write")
 asking = config().Commands()["RecoverThisFile"](earlier)

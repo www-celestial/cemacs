@@ -262,7 +262,8 @@ end
 
 defn Hooked(config)
   (** A config with auto-save over what it has: its Idle writes after the Idle of the config, its Wake is the earlier of the two, its Settle looks at each
-      new file after the config's, its Saved and its Closing remove the auto-saves of this session, and RecoverThisFile is one of its Commands, for M-x. *)
+      new file after the config's, and its Idle too, for a package that loads at the first tick after a file opened, as src/autosavehooks loads it; its
+      Saved and its Closing remove the auto-saves of this session, and RecoverThisFile is one of its Commands, for M-x. *)
   c = config
   idle = dict.GetOr("Idle", s -> s, config)
   wake = dict.GetOr("Wake", s -> missing, config)
@@ -270,7 +271,7 @@ defn Hooked(config)
   saved = dict.GetOr("Saved", s -> s, config)
   closing = dict.GetOr("Closing", (k, s) -> s, config)
   named = dict.GetOr("Commands", () -> dict.Dict(), config)
-  c.Idle = s -> Idle(idle(s))
+  c.Idle = s -> Idle(Looked(idle(s)))
   c.Wake = s -> commands.Earliest(wake(s), Wake(s))
   c.Settle = s -> Looked(settle(s))
   c.Saved = s -> Saved(saved(s))

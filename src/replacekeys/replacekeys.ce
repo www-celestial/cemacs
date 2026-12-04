@@ -1,0 +1,10 @@
+(** The keys of query-replace as src/cemacs.ce adds them, the package of src/replace loaded at its first use rather than at each start: at the first of
+    its keys. A start reads none of its 350 lines. See keys.Later, the mechanism. *)
+use core/keys
+use src/replace
+
+(** The keys of replace.Keys, each by keys.Later: the hints, C-h k and M-x read the name of its command, and only running it loads the package.
+
+      keys.Documented(Keys()["M-%"]) --> "replace.QueryReplace" *)
+Keys() = {"M-%": keys.Later("replace.QueryReplace", s -> replace.QueryReplace(s)), "C-M-%": keys.Later("replace.QueryReplaceRegexp", s -> replace.QueryReplaceRegexp(s)),
+  "C-c s q": keys.Later("replace.QueryReplace", s -> replace.QueryReplace(s)), "C-c s Q": keys.Later("replace.QueryReplaceRegexp", s -> replace.QueryReplaceRegexp(s))}

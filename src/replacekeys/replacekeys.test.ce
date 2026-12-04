@@ -1,0 +1,10 @@
+(** Tests of the keys of query-replace as src/cemacs.ce adds them: run with cesia test src. What the keys do is in src/replace/replace.test.ce. *)
+use core/keys
+use src/replace
+use std/dict
+use std/list
+use std/value
+
+(** Each key of src/replace is there, by the name of the command replace.Keys binds to it, and nothing of the package runs to read it. *)
+isKeysNamed() = value.Equal(list.Sort(dict.Keys(Keys())), list.Sort(dict.Keys(replace.Keys()))) and
+  list.All(["replace.$(keys.NameOf(replace.Keys()[k]))" == keys.Documented(Keys()[k]) for k in dict.Keys(Keys())])

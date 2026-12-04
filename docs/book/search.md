@@ -163,7 +163,8 @@ character.
 | `M-%`, `C-c s q` | [replace.QueryReplace] | asks what to replace and by what, then goes from place to place, from the cursor to the end, asking at each |
 | `C-M-%`, `C-c s Q` | [replace.QueryReplaceRegexp] | the same for the matches of a pattern, whose groups the new text can name: `$1` |
 
-This is Emacs's `query-replace`. `M-%` asks `Query replace: `, then `Query replace two with: `; it shows the first place of
+The code of query-replace, `src/replace`, loads at the first of these keys, through `src/replacekeys`: a start reads none of
+it. This is Emacs's `query-replace`. `M-%` asks `Query replace: `, then `Query replace two with: `; it shows the first place of
 `two` after the cursor selected, and the prompt line says `Query replacing two with 2: (? for help)`. With a selection, it
 replaces only inside it. At each place, one key:
 
