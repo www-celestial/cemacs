@@ -4,7 +4,8 @@
     buffer. Where fmt keeps a line as it is written, a line being typed gets a place of its own: see Wanted.
     A line is read as fmt reads it, from a line above it at the left margin that starts a statement, its anchor: the reading never starts more
     than LookBack() lines up, so one line costs the lines of the definition it is in, never the whole file. The colors say if that line starts
-    in code. A file whose lines at the left margin are more than LookBack() lines apart is read from the indent of the line LookBack() lines up. *)
+    in code. A file whose lines at the left margin are more than LookBack() lines apart is read from the line LookBack() lines up: from its
+    indent, and in the text or the comment that its colors say it starts in. *)
 use core/color
 use src/rope
 use std/dict
@@ -228,43 +229,121 @@ end
 (** Is a token a name, and not a number? *)
 startsName(t) = nameByte(str.Byte(1, t)) and not (str.Byte(1, t) >= 48 and str.Byte(1, t) <= 57)
 
-defn opening(t, k, tokens, marks)
-  (** Does the k-th token of a line open a block that end closes? An if after else or before the -> of a match arm opens none, nor a struct or
-      an interface written on one line. do opens one right after the ) of a call, before a name or the line end: elsewhere it is a name. marks
-      are the places of the last -> and the last { of the line, as marksFor finds them for t: each if reads them, not the rest of the line, so
-      a line of many ifs costs its tokens once. *)
-  if t == "if"
-    not ((k > 1 and tokens[k - 1] == "else") or marks.Arrow > k)
-  else if t == "struct" or t == "interface"
-    not (marks.Brace > k)
-  else if t == "do"
-    k > 1 and tokens[k - 1] == ")" and (k == value.Len(tokens) or startsName(tokens[k + 1]))
-  else
-    isOpener(t)
+(* The words after which a value is still to come: none of them ends one. *)
+isWord(t) = t == "if" or t == "else" or t == "for" or t == "in" or t == "while" or t == "break" or t == "return" or t == "defn" or t == "match" or
+  t == "struct" or t == "interface" or t == "and" or t == "or" or t == "not" or t == "then" or t == "use" or t == "do"
+
+(** Does a token end a value? *)
+endsValue(t) = t == ")" or t == "]" or t == "}" or t == "\"" or t == "?" or t == "!" or (nameByte(str.Byte(1, t)) and not isWord(t))
+
+(** Does a token start a value, after one? *)
+startsValue(t) = t == "{" or t == "\"" or t == "return" or t == "break" or t == "for" or t == "while" or t == "match" or
+  (nameByte(str.Byte(1, t)) and not isWord(t))
+
+defn elseOf(k, tokens)
+  (** Where the else of the a if c else b whose if is the k-th token of a line is, or 0 when none follows before an end that isn't its own. *)
+  depth = 0
+  j = k + 1
+  while j <= value.Len(tokens)
+    t = tokens[j]
+    if t == "else" and depth == 0
+      return j
+    else if t == "end" and depth == 0
+      return 0
+    else if t == "end"
+      depth -= 1
+    else if t == "if" and tokens[j - 1] != "else"
+      depth += 1
+    end
+    j += 1
   end
+  0
 end
 
-(** The places of the last -> and the last { of tokens before any is looked for, see marksFor. *)
-noMarks() = {Arrow: -1, Brace: -1}
+(** The places of the last ->, the last { and the last end of tokens before any is looked for, see marksFor. *)
+noMarks() = {Arrow: -1, Brace: -1, End: -1}
 
 defn marksFor(t, tokens, marks)
-  (** The places of the last -> and the last { of the tokens, {Arrow, Brace}, as opening asks them for t: each found once, at the first if, or
-      struct or interface, and -1 until then, from noMarks(). *)
+  (** The places of the last ->, the last { and the last end of the tokens, {Arrow, Brace, End}, as openersOf asks them for t: each found once,
+      at the first if, or struct, interface or annotation, and -1 until then, from noMarks(). *)
   out = marks
   if t == "if" and out.Arrow < 0
     out.Arrow = lastOf("->", tokens)
-  else if (t == "struct" or t == "interface") and out.Brace < 0
+    out.End = lastOf("end", tokens)
+  else if (t == "struct" or t == "interface" or t == "annotation") and out.Brace < 0
     out.Brace = lastOf("{", tokens)
   end
   out
 end
 
-defn blocksAfter(blocks, tokens, indent)
-  (** The blocks open after the tokens of a line, in their order: an opener adds one, an end closes the innermost one that end closes, with the
-      bodies above it. A do block on a line that starts with then, at indent under its statement, has its body under that line: it is a "t",
-      after a "c" for each step of that indent, which its end closes too. *)
-  out = blocks
+defn openersOf(tokens)
+  (** The places of the tokens of a line that open a block that end closes, in their order, as cesia fmt reads them. An if opens one, but:
+      after else, as one more arm of its if; before the -> of a match arm, as its guard; and after a value, out of the head of a block, when it
+      is the if of a if c else b with its else on the line, a guard return x if c with no end after it, or one whose line goes on. In the head
+      of a block, an if after a value starts the body; break if c is a guard with no end after it. A struct or an interface opens one, and
+      annotation as struct does when it starts a line, as annotation S on [defn], but none written on one line. do opens one right after the )
+      of a call, before a name or the line end: elsewhere it is a name. The last ->, { and end of the line are each found once, by marksFor, so
+      a line of many ifs costs little more than its tokens. *)
+  out = []
+  n = value.Len(tokens)
   marks = noMarks()
+  elses = []        (* the else of each a if c else b of the line *)
+  head = false      (* in the head of a block, before its body starts *)
+  returned = false  (* after a return *)
+  for k in 1..n
+    t = tokens[k]
+    if isOpener(t) or (t == "annotation" and k == 1 and n >= 3 and tokens[3] == "on")
+      marks = marksFor(t, tokens, marks)
+      before = if k > 1 tokens[k - 1] else "" end
+      opens = true
+      if t == "if" and marks.Arrow > k and k > 1 and endsValue(before)
+        (* The guard of a match arm follows its pattern, a value: v if v > 4 -> "big". After = the if is a block's, and a -> on its line is
+           a function's, as in title = if fresh x else () -> f(y) end. *)
+        opens = false
+      else if t == "if" and before == "else" and not ((k - 1) in elses)
+        opens = false
+        head = true
+      else if t == "if" and before == "break"
+        opens = marks.End > k
+      else if t == "if" and k > 1 and endsValue(before) and not head
+        e = elseOf(k, tokens)
+        if e > 0
+          elses = list.Append(e, elses)
+          opens = false
+        else
+          opens = not ((returned and marks.End < k) or isGoing(tokens[n]))
+        end
+      else if t == "struct" or t == "interface" or t == "annotation"
+        opens = not (marks.Brace > k)
+      else if t == "do"
+        opens = before == ")" and (k == n or startsName(tokens[k + 1]))
+      end
+      if opens and t != "defn" and t != "do"
+        head = true
+      end
+      if opens
+        out = list.Append(k, out)
+      end
+    else if t == "else"
+      (* An else comes after the body of an arm: the head of a block is over. *)
+      head = false
+    else if head and k > 1 and startsValue(t) and endsValue(tokens[k - 1])
+      head = false
+    end
+    if t == "return"
+      returned = true
+    end
+  end
+  out
+end
+
+defn blocksAfter(blocks, tokens, indent)
+  (** The blocks open after the tokens of a line, in their order: an opener adds one (see openersOf), an end closes the innermost one that end
+      closes, with the bodies above it. A do block on a line that starts with then, at indent under its statement, has its body under that line:
+      it is a "t", after a "c" for each step of that indent, which its end closes too. *)
+  out = blocks
+  opens = openersOf(tokens)
+  next = 1   (* the place in opens of the next opener *)
   for k in 1..value.Len(tokens)
     t = tokens[k]
     if t == "end"
@@ -276,17 +355,15 @@ defn blocksAfter(blocks, tokens, indent)
       while value.Len(out) > 0 and list.Last(out) == "c"
         out = list.DropLast(1, out)
       end
-    else if isOpener(t)
-      marks = marksFor(t, tokens, marks)
-      if opening(t, k, tokens, marks)
-        if t == "do" and tokens[1] == "then"
-          while 2 * value.Len(out) < indent
-            out = list.Append("c", out)
-          end
-          out = list.Append("t", out)
-        else
-          out = list.Append("k", out)
+    else if next <= value.Len(opens) and opens[next] == k
+      next += 1
+      if t == "do" and tokens[1] == "then"
+        while 2 * value.Len(out) < indent
+          out = list.Append("c", out)
         end
+        out = list.Append("t", out)
+      else
+        out = list.Append("k", out)
       end
     end
   end
@@ -475,10 +552,14 @@ defn checked(k, lines, from, b)
   end
 end
 
-defn approximate(line)
-  (** The state at the start of a line whose anchor is too far: in code, in as many blocks as its indent says. *)
-  at = indentOf(line)
+defn approximate(line, n, b)
+  (** The state at the start of line n, whose anchor is too far: in the comment or the text that the colors say it starts in, else in code;
+      in as many blocks as its indent says, but in a text, whose spaces say nothing of them. *)
+  s = color.StateAt(n, b.Colors, color.GuessOf(b))
+  at = if s.Text missing else indentOf(line) end
   out = startState()
+  out.Comment = s.Comment
+  out.Stack = if s.Text [0] else [] end
   out.Blocks = ["k" for i in 1..(if value.IsMissing(at) 0 else math.Div(at, 2) end)]
   out
 end
@@ -486,7 +567,7 @@ end
 defn reading(n, b)
   (** Where the reading of line n starts, {From, Lines, State}: the lines from From to n - 1, and the state at the start of From. From is the
       nearest anchor above line n, looked for in 64 lines, then 512, then LookBack(): see checked. Else it is line 1 if it is no further, else the
-      line LookBack() lines up, read from its indent. *)
+      line LookBack() lines up, read from its colors and its indent. *)
   if n <= 1
     return {From: 1, Lines: [], State: startState()}
   end
@@ -511,7 +592,7 @@ defn reading(n, b)
   end
   from = n - LookBack()
   lines = linesOf(from, n - 1, b)
-  {From: from, Lines: lines, State: approximate(lines[1])}
+  {From: from, Lines: lines, State: approximate(lines[1], from, b)}
 end
 
 (* ---- The reading *)
@@ -687,17 +768,10 @@ defn opensBlock(tokens)
   if value.Len(tokens) > 0 and tokens[1] == "else"
     return true
   end
-  count = 0
-  marks = noMarks()
-  for k in 1..value.Len(tokens)
-    t = tokens[k]
+  count = value.Len(openersOf(tokens))
+  for t in tokens
     if t == "end"
       count -= 1
-    else if isOpener(t)
-      marks = marksFor(t, tokens, marks)
-      if opening(t, k, tokens, marks)
-        count += 1
-      end
     end
   end
   count > 0
@@ -712,19 +786,17 @@ defn openerOf(group, inner)
   k = value.Len(group)
   while k >= 1 and group[k].Line >= inner.Line
     tokens = tokensIn(group[k], inner)
-    marks = noMarks()
+    opens = openersOf(tokens)
+    o = value.Len(opens)   (* the place in opens of the last opener not passed yet *)
     j = value.Len(tokens)
     while j >= 1
-      t = tokens[j]
-      if t == "end"
+      if tokens[j] == "end"
         need += 1
-      else if isOpener(t)
-        marks = marksFor(t, tokens, marks)
-        if opening(t, j, tokens, marks)
-          need -= 1
-          if need == 0
-            return spacesOf(group[k].Text)
-          end
+      else if o >= 1 and opens[o] == j
+        o -= 1
+        need -= 1
+        if need == 0
+          return spacesOf(group[k].Text)
         end
       end
       j -= 1

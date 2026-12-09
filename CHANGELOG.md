@@ -25,7 +25,8 @@ what a key can lead to, so no key has to be learnt before the start.
 - In a file of Cesia, Enter, or `C-j` as in Emacs, starts the new line where `cesia fmt` puts it, Tab puts a line at its place or completes the
   word from the words around, the other buffers and the names of Cesia; a file is saved as `cesia fmt` writes it, in one
   step of undo; `C-c i` writes the forms of Cesia, a function, a struct, a loop, a match, a test and a cell. A do block
-  after the `)` of a call opens a block for Enter and Tab.
+  after the `)` of a call opens a block for Enter and Tab, and so does `annotation S on [targets]`; the guards `return x if
+  c` and `break if c`, and the `if` of `a if c else b`, open none, as `cesia fmt` reads them.
 - The prompt keeps the answers to each question, which `M-p` and `M-n` bring back; Tab completes a file's name in Find
   file and Save as.
 - The screen keeps 3 rows between the cursor and its top or its bottom, as `scroll-margin` in Emacs, `ScrollMargin` in the

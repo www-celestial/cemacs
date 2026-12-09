@@ -36,6 +36,18 @@ isOneLineIfOpensNone() = typedAt("x = if a 1 else 2 end\ny") == 0
 isStructOnOneLine() = typedAt("struct P {X, Y}\nz") == 0
 isStructBlock() = typedAt("struct P\nX") == 2
 isElseIfOpensNoSecond() = typedAt("if a\n  1\nelse if b\n  2\nend\nx") == 0
+
+(* An if after a value opens no block when cesia fmt reads it as the parser does: a guard return x if c or break if c, the if of a if c else b
+   on its line; annotation S on [targets] at the start of a line opens one, as struct does. *)
+isGuardReturnOpensNone() = typedAt("defn f(n)\n  return 1 if n == 1\nx") == 2 and typedAt("defn f(n)\n  return 1 if n == 1\n  x\nend") == 0
+isGuardBreakOpensNone() = typedAt("while true\n  break if done\nx") == 2
+isValueIfElseOpensNone() = typedAt("y = a if c else b\nx") == 0
+isAnnotationBlock() = typedAt("annotation Tag on [defn]\nName Text") == 2 and typedAt("annotation Tag on [defn]\n  Name Text\nend") == 0
+isAnnotationAsName() = typedAt("annotation = 1\nx") == 0
+
+(* A line in a text whose anchor is more than LookBack() lines up is read in that text, as its colors say, not as code. *)
+isFarLineOfTextInText() = typedAt(str.Join("\n", list.Concat(["data = \"", "[0,", "[0,"], [if k == 2200 "x" else "[0," end for k in 1..2200]))) ==
+  typedAt("data = \"\n[0,\n[0,\nx")
 isCommentOnlyEndsNothing() = typedAt("f(x) =\n  (* the body: *)\nx + 1") == 2
 isBlankOfBlock() = indent.Wanted(2, buffer("if a\n\nend")) == 2
 
