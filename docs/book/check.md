@@ -71,7 +71,7 @@ due, or else the first buffer that is. So typing never starts a check: a pause d
   pause.
 
 While a check runs or a buffer is due, Cemacs counts the time with ticks, events it makes itself at each pass of its loop,
-and draws a frame at each one; a still editor with nothing due draws nothing. See [Inside Cemacs](internals.md#the-loop-of-events).
+and draws a frame at each one; a still editor with nothing due draws nothing. See [Under the hood](internals.md#the-loop-of-events).
 
 ## How the marks follow your edits
 

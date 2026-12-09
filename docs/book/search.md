@@ -95,8 +95,7 @@ rope.Find("AB", 1, r, fold = true) --> 3
 
 Showing a place far away costs more than finding it: the colours of the lines on the screen depend on every line before
 them, as a comment or a text opened on one line goes on over the next ones. The place is shown at once, with its colours
-guessed, and they become exact over the next instants: see [Inside Cemacs](internals.md#a-far-place-first-its-exact-colours-after)
-and [Speed](performance.md#search).
+guessed, and they become exact over the next instants: see [Under the hood](internals.md#a-far-place-first-its-exact-colours-after).
 
 ## Lists
 
@@ -135,8 +134,7 @@ lists.Matches("ce cmd", "commands.ce") --> true
 The filter reads the words of a row, or its key when it has one: a row of the folder manager has the file's name as its key,
 so a filter never matches a size or a date. Each character is found natively, with [text.ByteFind], after the one before
 it, as [lists.Filtered] does. In a list whose rows are made once, as the files of a folder and the keys, a letter added filters only
-the rows shown before it; the buffers and the output are made again at each event, since they change. [Speed](performance.md)
-has the times of a folder of 10,000 files.
+the rows shown before it; the buffers and the output are made again at each event, since they change.
 
 ```cesia
 rows = [{Words: "editor.ce", Item: 1}, {Words: "commands.ce", Item: 2}, {Words: "commands.test.ce", Item: 3}]
@@ -148,7 +146,7 @@ When a filter changes the rows, the cursor stays on the row it was on if that ro
 Most lists keep their rows in their order. The list of [the files of a project](files.md#the-files-of-a-project), `C-x p f`,
 ranks them instead: the rows the filter keeps come the best first, by [lists.Score], the score of fzy that Vim and Neovim
 use, which rewards the letters found at the start of a word or side by side, and of two paths alike, the shorter.
-[lists.Ranked] gives that order; [A case: finding a file from a few letters](finding.md) tells why, and measures it.
+[lists.Ranked] gives that order.
 
 ```cesia
 [r.Item for r in lists.Ranked("cmt", rows)] --> [3]

@@ -102,7 +102,7 @@ rope.Find("AB", 1, r, fold = true) --> 3
 Montrer un endroit lointain coûte plus cher que le trouver : les couleurs des lignes de l'écran dépendent de toutes les
 lignes d'avant, car un commentaire ou un texte ouvert sur une ligne continue sur les suivantes. L'endroit est montré tout de
 suite, avec ses couleurs devinées, et elles deviennent exactes dans les instants qui suivent : voir
-[À l'intérieur de Cemacs](internals.md#un-endroit-lointain-dabord-ses-couleurs-exactes-ensuite) et [Vitesse](performance.md#recherche).
+[Sous le capot](internals.md#un-endroit-lointain-dabord-ses-couleurs-exactes-ensuite).
 
 ## Les listes
 
@@ -144,8 +144,7 @@ Le filtre lit les mots d'une rangée, ou sa clé quand elle en a une : une rang�
 du fichier, si bien qu'un filtre ne correspond jamais à une taille ou à une date. Chaque caractère est cherché en code natif,
 avec [text.ByteFind], après le précédent, comme le fait [lists.Filtered]. Dans une liste dont les rangées sont faites une
 seule fois, comme les fichiers d'un dossier et les touches, une lettre ajoutée ne filtre que les rangées montrées avant elle ;
-les buffers et la sortie sont refaits à chaque événement, puisqu'ils changent. [Vitesse](performance.md) donne les temps d'un
-dossier de 10 000 fichiers.
+les buffers et la sortie sont refaits à chaque événement, puisqu'ils changent.
 
 ```cesia
 rows = [{Words: "editor.ce", Item: 1}, {Words: "commands.ce", Item: 2}, {Words: "commands.test.ce", Item: 3}]
@@ -158,8 +157,7 @@ ligne.
 La plupart des listes gardent leurs rangées dans leur ordre. La liste des [fichiers d'un projet](files.md#les-fichiers-dun-projet),
 `C-x p f`, les classe à la place : les rangées que le filtre garde viennent la meilleure d'abord, d'après [lists.Score], le
 score de fzy qu'emploient Vim et Neovim, qui récompense les lettres trouvées au début d'un mot ou côte à côte, et, de deux
-chemins semblables, le plus court. [lists.Ranked] donne cet ordre ;
-[Un cas : trouver un fichier à partir de quelques lettres](finding.md) dit pourquoi, et le mesure.
+chemins semblables, le plus court. [lists.Ranked] donne cet ordre.
 
 ```cesia
 [r.Item for r in lists.Ranked("cmt", rows)] --> [3]

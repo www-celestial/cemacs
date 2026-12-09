@@ -53,8 +53,7 @@ le lit, à moins qu'il ne soit l'un de ceux-ci, qui restent fermés avec un mess
 Un device ou une FIFO dit avoir la taille 0, et en lire un peut ne jamais finir ou remplir la mémoire : Cemacs demande donc
 au système ce qu'est un fichier avant de le lire. La limite de taille empêche un fichier trop grand pour la mémoire d'arrêter
 l'éditeur, avec le texte non enregistré de chaque buffer : un fichier prend un moment environ deux fois sa taille en mémoire
-pendant qu'il s'ouvre, 193 MB au plus haut pour 99,9 MB, et [Vitesse](performance.md#ouvrir-un-fichier) donne ce que coûte un
-grand fichier.
+pendant qu'il s'ouvre, 193 MB au plus haut pour 99,9 MB.
 
 ### Les encodages
 
@@ -74,9 +73,7 @@ car il est de l'UTF-8 valide, le caractère U+0000, qu'aucun fichier texte ne co
 fois : un mot de 64 bits contient huit octets, et quelques opérations sur le mot entier répondent pour les huit d'un coup,
 une méthode appelée SWAR, SIMD within a register (SIMD, single instruction, multiple data, est la façon qu'a un processeur
 de faire une seule opération sur plusieurs valeurs ensemble ; SWAR l'obtient avec les opérations ordinaires sur les
-entiers). [text.IsUtf8] ne décode un caractère que là où un octet n'est pas ASCII. Sur 99,9 MB de code Cesia, mesurés
-comme le dit [Vitesse](performance.md#ouvrir-un-fichier) : 34 ms pour compter les octets nuls, 24 ms pour vérifier l'UTF-8,
-60 ms pour [files.IsText].
+entiers). [text.IsUtf8] ne décode un caractère que là où un octet n'est pas ASCII.
 
 ```cesia
 use std/text
@@ -148,8 +145,7 @@ Cela protège le fichier d'un échec de Cemacs, d'un disque plein, d'une permiss
 que la prompt line dit `Saved`, tout le nouveau texte est sur le disque, sous le nom de votre fichier, ou, si le courant a
 été coupé à l'instant du renommage avant que le système ait réécrit le dossier, sous le nom du nouveau fichier
 `.#cemacs-...`, à côté de l'ancien fichier, qui est alors entier. Vim et Neovim font de même par défaut (leur option
-`'fsync'`) ; GNU Emacs 31 non, car son `write-region-inhibit-fsync` est activé. Le coût est le temps que prend le disque :
-[Vitesse](performance.md#coller-annuler-et-enregistrer) le donne.
+`'fsync'`) ; GNU Emacs 31 non, car son `write-region-inhibit-fsync` est activé. Le coût est le temps que prend le disque.
 
 Le fichier enregistré est un nouveau fichier qui a le mode et le groupe de l'ancien : un fichier privé reste `rw-------`,
 un script garde son droit d'être lancé, un fichier en lecture seule reste en lecture seule, et un fichier d'un groupe, comme
@@ -192,8 +188,7 @@ dossier de Cemacs, à vous seul, `rwx------`, comme l'est la copie, `rw-------`,
 `cesia fmt` le met en forme, et c'est le texte mis en forme qui est enregistré ; le buffer le prend
 aussi, en une étape d'annulation, si bien que `C-/` rend ce que vous avez tapé, le curseur sur sa ligne. Le fichier de
 `.cesia/fmt/` est effacé aussitôt. Un texte qui ne se lit pas, comme un texte où un crochet reste ouvert, est enregistré tel
-qu'il est tapé, et la prompt line dit `Saved PATH as typed:` et pourquoi `cesia fmt` l'a laissé. L'enregistrement d'un
-fichier de 2 000 lignes prend 60 ms par `cesia fmt`, 8 ms sans : [Vitesse](performance.md#coller-annuler-et-enregistrer).
+qu'il est tapé, et la prompt line dit `Saved PATH as typed:` et pourquoi `cesia fmt` l'a laissé.
 
 ### Enregistrer sous
 
@@ -648,11 +643,11 @@ Cemacs prend les touches de Dired, et laisse de côté certaines de ses commande
   sauvegarde numérotées, n'est pas là.
 - Les dossiers viennent d'abord dans chaque tri, et une rangée montre l'âge de son fichier, là où `ls -l` montre une date.
 
-### La vitesse
+### La lecture du dossier
 
 Le dossier est lu une fois chaque fois qu'il est montré, une liste et un regard sur chaque entrée, deux pour un lien
 symbolique ; le filtre ne fait que filtrer les rangées lues alors. Une marque ne change que ses rangées, et un tri ou `(`
-refait les rangées à partir des entrées lues, sans relire le dossier. [Vitesse](performance.md) donne les temps.
+refait les rangées à partir des entrées lues, sans relire le dossier.
 
 ## Les fichiers d'un projet
 
@@ -672,8 +667,6 @@ La prompt line montre `Find file in NAME: ` (trouver un fichier dans NAME), le n
 tapez. Taper filtre la liste comme dans [toute liste](search.md#les-listes), et la classe : le fichier qui correspond le mieux
 vient en premier, d'après le score qu'emploient Vim et Neovim, et des mots séparés, `ml lib`, correspondent dans n'importe
 quel ordre. Enter ouvre le fichier sous le curseur et ferme la liste.
-[Un cas : trouver un fichier à partir de quelques lettres](finding.md) dit pourquoi elle classe ainsi, et le mesure sur les
-1 933 fichiers de Cesia.
 
 La liste est lue une fois, quand elle s'ouvre : un fichier créé après n'y est pas avant un nouveau `C-x p f`. Hors de tout
 dépôt Git, la prompt line dit `FOLDER/ is in no Git repository.` (FOLDER/ n'est dans aucun dépôt Git), et rien ne s'ouvre.

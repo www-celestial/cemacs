@@ -208,8 +208,7 @@ The editor runs on a config, a record of functions that [emacs.Config] makes, [c
 Each field is a function, and so is the config itself: the state of the editor holds the function `Config`, and calls it each
 time it needs a key or a setting, two or three times for a key. That is what makes a change apply at the next key under
 `--watch`: a reload gives the function new code, and the next call runs it. Your `Changed` runs at each of these calls, so
-keep it to setting fields: the template's costs less than a microsecond, and [Speed](performance.md#start-up) has the
-numbers.
+keep it to setting fields: the template's costs less than a microsecond.
 
 ## Keys of your own
 

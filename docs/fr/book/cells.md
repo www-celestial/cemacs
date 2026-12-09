@@ -527,10 +527,7 @@ prise, il est vérifié : au plus 400 000 triangles et 600 000 arêtes, chaque c
 `0xRRGGBB`, les arêtes dans l'ordre des triangles qu'elles suivent, leur largeur de 0 à 50 ; tout le reste est refusé, et
 la cell dit pourquoi.
 
-Un pas d'un glissé, de la souris à l'image, sous le driver dummy de SDL, qui dessine en logiciel : 28 ms pour la machine
-du livre de Cesia, 516 triangles en six pièces ; 80 ms pour une boule de 16 128 triangles ; 0,30 s pour une de 99 224, la
-plus grande part étant la vue de la session, 100 ms, et les triangles qui reviennent. Une pièce de quelques milliers de
-triangles suit la souris ; une de 100 000 tourne à environ trois vues par seconde.
+Une pièce de quelques milliers de triangles suit la souris ; une de 100 000 tourne à environ trois vues par seconde.
 
 Un graphe 3D de `*repl*` tourne de la même façon, avec la session de son fichier. Un graphe 3D dans une grille ou dans une
 animation ne tourne pas.
@@ -699,70 +696,5 @@ modification d'une valeur n'écrit que le texte que fait [cells.Edit](https://ww
 sur les colonnes où le fichier écrit l'ancienne valeur, relues dans le texte du buffer à ce moment-là, jamais dans la
 session : un texte entre guillemets, ses `"`, `\`, `$` et fins de ligne échappés, pour que rien de tapé ne puisse finir le
 texte, commencer une autre ligne ou s'exécuter comme du code ; un nombre comme Cesia l'écrit. La
-vérification lit chaque nombre une fois : 16 ms pour 100 000 marques, 25 ms pour une heatmap (une carte de chaleur, une grille de cases
-colorées selon leur valeur) d'un million de cases. La mémoire que prennent les formes est écrite par `c.Write`, qui vérifie
+vérification lit chaque nombre une fois. La mémoire que prennent les formes est écrite par `c.Write`, qui vérifie
 sa longueur entière contre le bloc avant d'écrire.
-
-## Vitesse
-
-La vue d'une app, sur un fichier de 10 000 lignes et 100 cells, chacune un slider et un résultat : `C-c e t` prend 2,9 ms
-jusqu'à la vue faite, son image 2,7 ms pour suivre et dessiner, où que soit le curseur, contre 0,8 ms pour le même
-fichier en code ; `C-c e t` pour revenir, 0,7 ms ; une touche refusée, 2,3 ms ; un slider bougé par sa touche, 17,3 ms
-jusqu'au fold refait, contre 15,8 ms en code, l'écriture elle-même 15,4 (médianes de 21). Les lignes cachées sont des
-suites, que l'écran passe en quelques pas, cherchées par moitiés : l'image ne lit aucune ligne du code, et aucune couleur.
-
-Une table d'un million de rangées : `PgDn` prend 0,48 ms, la médiane de 63 écrans depuis le haut, de la touche à son bloc
-dessiné de nouveau ; quand ses rangées sont demandées à la session, un écran sur deux, 4,0 ms de la touche aux rangées
-dessinées, 11,3 ms au plus, sous les 16,7 ms d'un rafraîchissement à 60 Hz (trois lancements, la médiane de leurs
-médianes). Une cell qui montre une frame de 1 000 rangées apparaît en 2,62 ms, de `C-c e e` à sa table dessinée, contre
-2,74 quand elle montrait la frame comme un texte, les médianes de 21 lancements à tour de rôle : sa table est dessinée au
-tick (le pas de la boucle de l'éditeur) où son résultat arrive, et les noms de `*variables*` viennent à un tick suivant.
-Cemacs atteint sa première frame en 30,84 ms, comme avant les tables (30,86).
-
-Sur une frame d'un million de rangées et trois colonnes, d'entiers, de floats et de textes, `t` prend 0,26 ms de la
-touche au bloc de la table dessiné de nouveau, et sa rangée des totaux est dessinée 66 ms après la touche, la session
-comptant et sommant ses colonnes sur toutes les rangées ; `t` de nouveau, les moyennes,
-0,53 ms ; `>` 0,33 ms ; `Enter`, qui lit la cell pour y chercher une table écrite dans le fichier et dit qu'elle n'en a
-pas, 0,27 ms (médianes de 21). Une modification de la table de 12 rangées du jour, de l'`Enter` qui l'écrit à sa nouvelle
-table dessinée, sa cell exécutée de nouveau, prend 4,4 ms. `Enter` lit le texte des cells pour y trouver la table
-écrite, par octets : 0,15 ms pour 12 rangées de trois valeurs, 12 ms pour 1 000. Cemacs atteint sa première frame en 31,34 ms, comme avant
-(31,31).
-
-Les valeurs sous la souris : sur un graphe de 10 000 points, un mouvement de la souris vers un autre point prend 0,18 ms à
-travers l'éditeur, la médiane de 21 mouvements, dont 0,12 ms dans le handler (la fonction qui le traite) du graphe lui-même,
-sans question à la session ; la vue de la fenêtre prend ensuite 0,20 ms. Une cell qui montre ce graphe apparaît en
-22,10 ms, de `C-c e e` à son bloc dessiné, contre 22,90 avant la souris et les touches (médianes de 21 lancements, à tour
-de rôle) : les points ne sont demandés qu'une fois que la souris passe sur le graphe ou qu'il prend les touches. Cemacs
-atteint sa première frame en 31,07 ms (31,13 avant). Une ligne de 10 000 points est faite en bandes en 13 ms au lieu de
-19, chaque jointure sur son onglet (le miter, le coin prolongé où les bords de deux segments se rencontrent).
-
-Taper dans un fichier de cells coûte ce que coûte taper dans n'importe quel fichier : les cells ne sont relues que lorsqu'une
-cell tourne, et une demi-seconde après la dernière touche pour remettre les résultats sous leurs cells, jamais à chaque
-touche. Mesuré dans une fenêtre de 1920 sur 1080 dessinée par le pilote factice (dummy driver) de SDL, 21 échantillons de 50
-touches chacun, à tour de rôle : un caractère tapé avec l'écran d'un fichier de 50 cells avec leurs résultats, 9,5 ms, la
-médiane des échantillons ; le même fichier sans cells ni résultats, 10,0 ms, puisque les résultats prennent des rangées que
-des lignes prendraient. Une frame (une image dessinée à l'écran d'un coup) avec huit résultats à l'écran prend 9,4 ms, la
-médiane de 21, sous les 16,7 ms d'un rafraîchissement d'un écran à 60 Hz.
-
-Un graphe de 100 000 points, que la scene de std/plot ramène à quatre points par colonne de pixels, sous une cell d'un pane
-large de 1 800 pixels, avec des marques, une bande, un titre, une légende et ses axes : dessiné par le renderer OpenGL de
-SDL dans une fenêtre hors écran, 21 frames à tour de rôle avec une nouvelle scene, une frame prend 2,2 ms. La première frame
-d'une nouvelle scene, après un changement de largeur, fait les arrays de ses 29 000 sommets et donne chacun à C en un seul
-`c.Write`, et prend 12,7 ms, dans un seul rafraîchissement ; la scene elle-même prend 6,6 ms dans la session. Un graphe
-immobile coûte un appel par forme : ce qui est écrit reste jusqu'à ce que la scene change. 100 000 marques prennent 249 ms
-pour la première frame de leur scene et 53 ms pour les suivantes, puisque SDL envoie à nouveau leurs 900 000 sommets à
-chaque frame ; une heatmap de 1 000 sur 1 000, une image d'un pixel par case, 116 ms et 3,0 ms.
-
-Une animation de la courbe de Lorenz vue en rotation, 120 images de 5 000 points à 30 par seconde, dans un pane large de
-1 834 pixels, dessinée par le renderer OpenGL de SDL dans une fenêtre hors écran : elle se joue à 29 ou 30 images par
-seconde, de 115 à 119 images montrées en 4 secondes, sur 119 au plus. Une image prend environ 10 ms de la question à la session jusqu'à sa réponse
-dans Cemacs, dessinée par la session pendant que Cemacs dessine l'image d'avant, et la frame qui la montre environ 20 ms,
-surtout pour faire les triangles d'une courbe de 5 000 points. Sous le pilote factice de SDL, qui dessine ses triangles
-en logiciel, une frame immobile de ce graphe prend 38 ms, et l'animation se joue à 6 images par seconde.
-
-Une surface de 100 par 100 quads tournée avec les touches, dans un pane de 1 834 pixels de large, dessinée par le
-renderer OpenGL de SDL dans une fenêtre hors écran : de la touche à la frame qui montre la nouvelle vue, il faut 30 ms,
-la médiane de 63 pas, sous les 33 ms de 30 images par seconde. Là-dedans, la session projette la surface et écrit sa
-scene en 6,3 ms, Cemacs lit ses 192 Ko de JSON en 3,5 ms et les vérifie en 1,3 ms, et la frame prend
-8,2 ms, surtout pour choisir les places des 40 000 sommets des quads parmi celles des 10 201 points. Quand l'ordre des
-quads change, quand l'œil passe un axe, Cemacs refait leurs couleurs et leur ordre, environ 10 ms de plus pour ce pas.

@@ -214,7 +214,7 @@ Chaque champ est une fonction, et la config elle-même aussi : l'état de l'édi
 l'appelle chaque fois qu'il a besoin d'une touche ou d'un réglage, deux ou trois fois pour une touche. C'est ce qui fait
 qu'un changement s'applique dès la touche suivante sous `--watch` : un rechargement donne un nouveau code à la fonction, et
 l'appel suivant l'exécute. Votre `Changed` tourne à chacun de ces appels : qu'il se contente donc de poser des champs ;
-celui du template coûte moins d'une microseconde, et [Vitesse](performance.md#le-démarrage) a les chiffres.
+celui du template coûte moins d'une microseconde.
 
 ## Des touches à vous
 

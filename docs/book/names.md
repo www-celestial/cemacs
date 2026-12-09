@@ -152,10 +152,8 @@ typing never waits; a new question takes the place of one not answered yet. `too
 the session instead: a question to the names goes as its length on a line and its JSON, their answers come as lines of JSON,
 in order, read from a fiber. `tools/names.ce` speaks to `cesia lsp` as the protocol says: JSON after a `Content-Length`
 header, columns in UTF-16 code units.
-So none of this work loads when Cemacs starts:
-every line of Cesia that loads at the start costs about 5 µs, more as the code grows, and the four programs and their
-packages hold about 2,000 lines, which would add over 8 ms to each start. A question costs a process instead, about 15 ms to
-start and load, then its work.
+So none of this work loads when Cemacs starts, which stays quick: a question costs a process
+instead, started when it is asked.
 
 ## Security
 
@@ -174,10 +172,9 @@ start and load, then its work.
   is looked at alone, with the other files of its folder, never the folders above it.
 - A question that takes over 10 seconds is ended.
 
-## Speed
+## While you type
 
-A definition, a documentation or a signature is a message to `cesia lsp`, under a millisecond once it runs, about 20 ms for
-its start at the first question; the references and a rename add a process, which Cesia starts, loads src/lookup into
-and runs, more for a name read in many files, all of it in the background; [Speed](performance.md#the-questions-of-srcide) gives the measures.
+A definition, a documentation or a signature is a message to `cesia lsp`, which starts at the first question; the
+references and a rename add a process, which takes longer for a name read in many files, all of it in the background.
 Typing costs nothing more: no key that types asks anything, and the signature is asked at most once for a place of the
 cursor, half a second after the last key.

@@ -1,6 +1,6 @@
-(** How well, and how fast, the list of a project's files finds the file a person means: the 41 queries of the chapter "A case: finding a file from a few
-    letters", each with its file, on the files of a project given as a list of paths, one per line. Run from the root of cemacs, for Cesia's files at the
-    commit of the chapter: git -C ../cesia ls-tree -r --name-only fa1701d > files.txt, then cesia run --allow read bench/find.ce files.txt. It prints, for
+(** How well, and how fast, the list of a project's files finds the file a person means: the 41 queries that the ranking of lists.Score was
+    measured on (the chapter that told it left the book; git keeps it in docs/book/finding.md), each with its file, on the files of a project given
+    as a list of paths, one per line. Run from the root of cemacs, for Cesia's files at the commit of the chapter: git -C ../cesia ls-tree -r --name-only fa1701d > files.txt, then cesia run --allow read bench/find.ce files.txt. It prints, for
     each query, the rank of its file with the rows kept in their order, as every list kept them before, and ranked by lists.Score, and the letters typed
     before it comes first; then the mean reciprocal rank of both; then the time of each letter typed, through the editor's update, for both. Given the
     folder of a Git repository after the list, with --allow read,exec=git, it times the opening of its list too, as C-x p f opens it. *)

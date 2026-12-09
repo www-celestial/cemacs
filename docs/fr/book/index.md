@@ -70,17 +70,11 @@ peut lire.
 15. [Recettes](recipes.md) : de petites tâches faites dans `user/`, chacune avec son code, sa touche et ce qu'elle montre :
     vos réglages, des fichiers au démarrage, un nouveau buffer, un groupe de touches, une question, une liste, un hook,
     une app.
-16. [À l'intérieur de Cemacs](internals.md) : l'état et sa mise à jour, la rope, l'historique, les couleurs,
-    l'indentation, la frame, la boucle des événements, l'enregistrement.
-17. [Vitesse](performance.md) : ce qui a été mesuré, comment, et les chiffres.
-18. [Cemacs et les autres éditeurs](comparison.md) : à côté de GNU Emacs, Neovim, Vim et VS Code, en chiffres et en
-    fonctions.
-19. [Un cas : trouver un fichier à partir de quelques lettres](finding.md) : un vrai problème, de son énoncé jusqu'à la
-    preuve qu'il est résolu, par les méthodes de la recherche scientifique : une base de comparaison, une hypothèse, les
-    articles, le plus petit changement, des tests et des mesures.
-20. [Dépannage](troubleshooting.md) : chaque message de Cemacs, ce qu'il veut dire et que faire.
-21. [Glossaire](glossary.md) : les mots des éditeurs, tels que Cemacs les emploie.
-22. [Références](references.md) : les travaux et les normes que suit Cemacs.
+16. [Sous le capot](internals.md) : comment Cemacs est construit : l'état et sa mise à jour, la rope, l'historique, les
+    couleurs, l'indentation, la frame, la boucle des événements, l'enregistrement.
+17. [Dépannage](troubleshooting.md) : chaque message de Cemacs, ce qu'il veut dire et que faire.
+18. [Glossaire](glossary.md) : les mots des éditeurs, tels que Cemacs les emploie.
+19. [Références](references.md) : les travaux et les normes que suit Cemacs.
 
 La référence, sous [Reference](ref/index.html), liste chaque package de Cemacs et chaque nom public, à partir de son code.
 

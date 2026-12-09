@@ -184,8 +184,7 @@ textOf(press.Press(["ys = [f(x),", "enter", "g(x)", "enter", "]"], editor("", "a
 Measured on every file of Cesia and of Cemacs, formatted by fmt, 768 files of 36,038 lines: Tab leaves each of the 36,038
 lines where it is, and a line typed with Enter and its first word lands where the formatted code has it on 36,000, 99.89 %.
 The 38 others are layouts that fmt keeps and that no rule guesses, such as an example right under the words of a comment,
-with no blank line before it. [Inside Cemacs](internals.md#the-indent) tells how a line is read, and
-[Speed](performance.md#enter-and-tab-in-a-file-of-cesia) what it costs.
+with no blank line before it. [Under the hood](internals.md#the-indent) tells how a line is read.
 
 ## Completion
 
@@ -240,7 +239,7 @@ textOf(press.Press(["M->", "list.Ord", "tab"], editor("", "a.ce"))) --> "use std
 ```
 
 The list shows eight words at a time, and moves with the word chosen. In a file of another language, Tab types its text as
-before, and doesn't complete. [Speed](performance.md#completion) gives what a completion costs.
+before, and doesn't complete.
 
 ## Forms of Cesia
 

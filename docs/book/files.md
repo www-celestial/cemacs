@@ -49,7 +49,7 @@ is one of these, which stay closed with a message on the prompt line and the fil
 A device or a FIFO says it has the size 0, and reading one may never end or fill the memory, so Cemacs asks the system what
 a file is before it reads it. The limit of size keeps a file too large for memory from stopping the editor, with every
 buffer's unsaved text: a file takes about twice its size in memory for a moment as it is opened, 193 MB at the peak for
-99.9 MB, and [Speed](performance.md#opening-a-file) has what a large file costs.
+99.9 MB.
 
 ### Encodings
 
@@ -66,9 +66,7 @@ it is valid UTF-8 as RFC 3629 defines it. The zero byte needs its own check beca
 which no text file holds. Both read eight bytes at a time: a word of 64 bits holds eight bytes, and a few operations on the
 whole word answer for the eight at once, a method called SWAR, SIMD within a register (SIMD, single instruction, multiple
 data, is a processor's way of doing one operation on several values together; SWAR gets it from the plain operations on
-integers). [text.IsUtf8] decodes a character only where a byte isn't ASCII. On 99.9 MB of Cesia's code, measured as
-[Speed](performance.md#opening-a-file) tells: 34 ms to count the zero bytes, 24 ms to check the UTF-8, 60 ms for
-[files.IsText].
+integers). [text.IsUtf8] decodes a character only where a byte isn't ASCII.
 
 ```cesia
 use std/text
@@ -134,7 +132,7 @@ This protects the file from a failure of Cemacs, of the disk being full, of a pe
 prompt line says `Saved`, the whole new text is on the disk, under the name of your file, or, if the power went in the
 instant of the rename before the system wrote the folder again, under the new file's name `.#cemacs-...` beside the old
 file, which is then whole. Vim and Neovim do the same by default (their option `'fsync'`); GNU Emacs 31 doesn't, as its
-`write-region-inhibit-fsync` is on. The cost is the time the disk takes: [Speed](performance.md#paste-undo-and-save) has it.
+`write-region-inhibit-fsync` is on. The cost is the time the disk takes.
 
 The saved file is a new one with the mode and the group of the old one: a private file stays `rw-------`, a script keeps
 its right to run, a read-only file stays read-only, and a file of a group, as `rw-rw----` for a team, stays the group's.
@@ -173,8 +171,7 @@ of its own in `.cesia/fmt/` of the folder of Cemacs, yours alone, `rwx------`, a
 may be a private one, `cesia fmt` formats it, and the formatted text is what is saved; the
 buffer takes it too, as one step of undo, so that `C-/` gives back what you typed, the cursor on its line. The file in
 `.cesia/fmt/` is removed at once. A text that doesn't read, as one with a bracket left open, is saved as typed, and the
-prompt line says `Saved PATH as typed:` and why `cesia fmt` left it. A save of a file of 2,000 lines takes 60 ms through
-`cesia fmt`, 8 ms without: [Speed](performance.md#paste-undo-and-save).
+prompt line says `Saved PATH as typed:` and why `cesia fmt` left it.
 
 ### Save as
 
@@ -589,11 +586,11 @@ Cemacs takes Dired's keys, and leaves out some of its commands:
   is not here.
 - Folders come first in every sort, and a row shows the age of its file, where `ls -l` shows a date.
 
-### Speed
+### Reading the folder
 
 The folder is read once each time it is shown, one listing and one look at each entry, two for a symbolic link; the filter
 only filters the rows read then. A mark changes only its rows, and a sort or `(` makes the rows again from the entries read,
-without reading the folder. [Speed](performance.md) has the times.
+without reading the folder.
 
 ## The files of a project
 
@@ -612,7 +609,6 @@ or in an Err the words that the prompt line shows.
 The prompt line shows `Find file in NAME: `, the name of the project's folder, then what you type. Typing filters the list
 as in [every list](search.md#lists), and ranks it: the file that best matches comes first, by the score that Vim and Neovim
 use, and words apart, `ml lib`, match in any order. Enter opens the file under the cursor and closes the list.
-[A case: finding a file from a few letters](finding.md) tells why it ranks this way, and measures it on Cesia's 1,933 files.
 
 The list is read once, when it opens: a file made after it is not in it until `C-x p f` again. Outside any Git repository,
 the prompt line says `FOLDER/ is in no Git repository.`, and nothing opens. Cemacs runs Git with the permission `exec=git`:

@@ -3,19 +3,12 @@
 The words of editors that this book uses, in alphabetical order. Each says what the word means in general, then how Cemacs
 does it, and leads to the chapter that tells it. Where Emacs has another word for the same thing, both are given.
 
-## Alignment
-
-Setting the letters of one sequence under those of another, letting either skip letters, the gaps, so that as many letters
-as possible match; a score adds points for each match and takes some away for each gap, and the best alignment has the
-best score. Smith and Waterman found it for DNA in 1981. A query of a few letters aligned with a file's path is what fuzzy
-finders score. See [A case](finding.md#4-research-how-this-kind-of-problem-is-solved).
-
 ## Anchor
 
 The line from which Cemacs reads the code above a line of Cesia to give it its place: the nearest line above it at the left
 margin, in code, that starts a statement, after a run of lines that each end their statement. From there, the reading is
 sure to start out of any block and bracket, as `cesia fmt`'s reading from the start of the file would be. See
-[Inside Cemacs](internals.md#the-indent).
+[Under the hood](internals.md#the-indent).
 
 ## Atomic rename
 
@@ -27,17 +20,12 @@ part of either. POSIX asks it of `rename`. Cemacs saves by writing a new file an
 
 A binary tree kept balanced: at every node, the heights of the two sides differ by at most one, so that the tree stays about
 $1.44 \log_2 n$ deep for $n$ leaves. Named after Adelson-Velsky and Landis, who described it in 1962. Cemacs's rope is balanced so:
-see [Inside Cemacs](internals.md#the-rope).
+see [Under the hood](internals.md#the-rope).
 
 ## Band of hints
 
 The band that opens above the prompt line when a prefix key waits for half a second, listing the keys that can follow. Emacs
 has it with `which-key-mode`. See [Windows and panes](windows.md#the-band-of-hints).
-
-## Baseline
-
-A measure taken before a change, on the same machine and in the same way as the measure after it, without which no "better"
-can be shown. See [A case](finding.md#2-measure-before-changing-anything).
 
 ## Breakpoint
 
@@ -62,7 +50,7 @@ One key pressed with the modifiers held with it, written as `C-x`, `M-<` or `S-r
 
 A part of fixed size of a long list, kept as one element of a shorter list, so that cutting or extending the long list
 copies one part and the short list, not everything before the place. Cemacs keeps the states of its colours in chunks of
-1,024 lines. See [Inside Cemacs](internals.md#the-colours).
+1,024 lines. See [Under the hood](internals.md#the-colours).
 
 ## Clipboard
 
@@ -109,32 +97,13 @@ The place between two characters where typing inserts text, a line and a column 
 A language server is a program that knows one language and tells any editor the errors, completions and definitions of its
 code, over the Language Server Protocol; a debug adapter does the same for a debugger, over the Debug Adapter Protocol.
 Cemacs is the client of one language server, `cesia lsp`, for the definitions and the documentation of Cesia
-(see [Names](names.md)); its debugger is built in, for Cesia, and speaks no Debug Adapter Protocol: see
-[Cemacs and other editors](comparison.md#in-features).
+(see [Names](names.md)); its debugger is built in, for Cesia, and speaks no Debug Adapter Protocol.
 
 ## Definition and reference
 
 The definition of a name is the line that gives it its value: `defn Total(prices)`, `Rate = 20`, `struct Rect`. A reference
 is a place that reads the name. Emacs calls the work of going between them cross references, *xref*: `M-.` and `M-?` in
 Cemacs too. [Names](names.md).
-
-## Delta debugging
-
-A way to find the cause of a failure by shrinking the input that fails: take pieces out, keep the smaller input while it
-still fails, and go on with smaller pieces until nothing more can go. Zeller and Hildebrandt's `ddmin` (2002). It shrank each
-query that found nothing to a single space. See [A case](finding.md#3-a-hypothesis-that-could-be-proved-wrong).
-
-## Differential test
-
-A test that runs two programs that solve the same problem on the same inputs and compares their answers, so that each
-checks the other. Cemacs's ranks of the files are checked against Vim's `matchfuzzy()`. See
-[A case](finding.md#quality-the-file-you-mean-comes-first).
-
-## Dynamic programming
-
-Solving a problem from the answers of its smaller parts, each kept in a table and computed once, instead of trying every
-possibility: the best alignment of two texts, cell by cell, each from the cells before it. See
-[A case](finding.md#alignment-and-its-table).
 
 ## Echo area
 
@@ -150,7 +119,7 @@ the closing brackets typed at the start of a line. See [Editing](editing.md#inde
 ## Elm architecture
 
 A way to build an interactive program from one state, a function that makes the next state from an event, and a function
-that draws a state; named after the Elm language. Cemacs is built so: see [Inside Cemacs](internals.md#the-state-the-update-and-the-view).
+that draws a state; named after the Elm language. Cemacs is built so: see [Under the hood](internals.md#the-state-the-update-and-the-view).
 
 ## Encoding
 
@@ -161,38 +130,38 @@ The way the characters of a text become bytes in a file. Cemacs reads and writes
 
 The loop at the heart of a program with a window: it waits for an event, a key, the mouse, a change of size, hands it to the
 program, draws what changed, and waits again. Waiting well means sleeping in the system until an event comes, which costs no
-processor, rather than looking for one again and again. See [Inside Cemacs](internals.md#the-loop-of-events).
+processor, rather than looking for one again and again. See [Under the hood](internals.md#the-loop-of-events).
 
 ## Fiber and channel
 
 A fiber is a task of Cesia that runs beside the others in one program, taking turns with them; a channel is a queue that
 fibers send values through. Cemacs waits for a check and for a program's output in fibers, so that typing never waits. See
-[Inside Cemacs](internals.md#the-loop-of-events).
+[Under the hood](internals.md#the-loop-of-events).
 
 ## Frame
 
 In Emacs, a window of the system, which holds Emacs's windows; Cemacs calls it the window. Also, an image drawn on the
 screen at once, as in frames per second: Cemacs makes one from its state at each event. See
-[Windows and panes](windows.md) and [Inside Cemacs](internals.md#the-frame).
+[Windows and panes](windows.md) and [Under the hood](internals.md#the-frame).
 
 ## Gap and gap penalty
 
 In an alignment, letters of one text that the other skips; the penalty is what the score loses for them. fzy charges 0.01 a
 letter skipped between two matched letters, and 0.005 a letter before the first or after the last; Gotoh's affine gap costs
-a price to open and a smaller one per letter. See [A case](finding.md#fzys-score).
+a price to open and a smaller one per letter.
 
 ## Gap buffer
 
 A text in one block of memory with a hole at the place of the last edit, so that typing there costs nothing and an edit
 far away first moves the hole. GNU Emacs keeps its buffers so; Cemacs uses a rope. See
-[Inside Cemacs](internals.md#why-a-rope).
+[Under the hood](internals.md#why-a-rope).
 
 ## Garbage collector
 
 The part of a runtime that frees the memory of the values no longer reachable, the garbage. OCaml's, under Cesia, makes the
 values in a small minor heap and frees those that die young at its next minor collection, at no cost for each dead value;
 the others it frees little by little, at a pace set by what the program allocates: what an open of a large file leaves behind
-can stay in memory for a while after it. See [Speed](performance.md#at-rest).
+can stay in memory for a while after it.
 
 ## Goal column
 
@@ -223,7 +192,7 @@ Cemacs never meet. See [Install](install.md#your-folder-user).
 ## Immediate mode
 
 A way of drawing an interface where the program makes the whole frame again from its state each time, and no widget keeps a
-state of its own. Cemacs draws so: see [Inside Cemacs](internals.md#the-frame).
+state of its own. Cemacs draws so: see [Under the hood](internals.md#the-frame).
 
 ## Incremental search
 
@@ -248,7 +217,7 @@ changed, at each key; `C-c f c` opens it. See [Changing Cemacs](customising.md#y
 
 Colouring the code of a buffer when a part of it is shown, not all of it at its opening: Emacs's jit-lock. Cemacs colours
 the lines on the screen from the states of the lines above, and when those are far, shows the screen at once with its states
-guessed, and makes them exact over the ticks after. See [Inside Cemacs](internals.md#a-far-place-first-its-exact-colours-after).
+guessed, and makes them exact over the ticks after. See [Under the hood](internals.md#a-far-place-first-its-exact-colours-after).
 
 ## Key binding and keymap
 
@@ -269,12 +238,12 @@ Emacs's list of the last texts cut, which `M-y` goes through after `C-y`. Cemacs
 
 A part of a view made again only when what it is made from changed; else the one made before is used. Elm calls it
 `Html.Lazy`. Cemacs keeps the tokens of each line on the screen under its text, its width and the state at its start. Keeping
-a result under the arguments it was made from is called memoization. See [Inside Cemacs](internals.md#the-frame).
+a result under the arguments it was made from is called memoization. See [Under the hood](internals.md#the-frame).
 
 ## Lexer
 
 The first step of reading code, which cuts it into words, its tokens. Cemacs's colours come from a lexer of its own, which
-reads one line at a time and never stops on an error. See [Inside Cemacs](internals.md#the-colours).
+reads one line at a time and never stops on an error. See [Under the hood](internals.md#the-colours).
 
 ## Line end
 
@@ -297,17 +266,6 @@ of text is Cesia, and a list has keys of its own over the global ones, the neare
 The mark is a second place in a buffer, which you set; the text between it and the cursor is the region, which Cemacs calls
 the selection. See [Editing](editing.md#the-mark-and-the-selection).
 
-## Mean reciprocal rank
-
-A measure of a ranking: each query scores 1 divided by the rank of its right answer, 1 when it is first, 1/2 second, 0
-when it isn't there, and the mean is taken over the queries. From TREC-8, in 1999. The list of a project's files scores
-0.898 on 41 queries, against 0.597 before it ranked. See [A case](finding.md#how-ranking-is-measured).
-
-## Median and its interval
-
-The median of n measures is the middle one once they are sorted; its 95 % interval is a range between two of the sorted
-measures that holds the true median with a probability of at least 95 %. See [Speed](performance.md#how-it-was-measured).
-
 ## Minibuffer
 
 Emacs's buffer at the bottom of the frame where you type the answer to a question. Cemacs's prompt line does it, and is no
@@ -321,7 +279,7 @@ cursor, the count of errors. See [Windows and panes](windows.md#the-mode-line).
 ## O(log n)
 
 A cost that grows with the logarithm of the size $n$: doubling the size adds about one step. An edit of Cemacs's rope costs
-$O(\log n)$ visits of nodes. See [Inside Cemacs](internals.md#the-rope).
+$O(\log n)$ visits of nodes. See [Under the hood](internals.md#the-rope).
 
 ## Pane
 
@@ -332,14 +290,14 @@ A part of the window that shows a buffer, with its own mode line; Emacs calls it
 
 A persistent data structure keeps its old versions whole when it changes, by making new parts and sharing the others with
 the old version: that sharing is structural sharing. Every value of Cesia is persistent, which makes the undo history and the
-copies of a buffer cheap. See [Inside Cemacs](internals.md#the-state-the-update-and-the-view).
+copies of a buffer cheap. See [Under the hood](internals.md#the-state-the-update-and-the-view).
 
 ## Piece table
 
 A way to hold the text of an editor: the file read stays as it was, never copied, and the text is a sequence of pieces,
 each a span of the file or of a text of the edits. Crowley compared it with five others in 1998 and found it the best;
 Visual Studio Code holds its text in a piece tree, the pieces in a balanced tree. Cemacs's rope is one: its leaves are views of
-the texts. See [Inside Cemacs](internals.md#the-rope).
+the texts. See [Under the hood](internals.md#the-rope).
 
 ## Project
 
@@ -355,12 +313,12 @@ Cemacs's line at the bottom of the window, which shows messages and asks questio
 
 A test that states a rule that must hold for every input, then tries it on hundreds of inputs made at random, the smallest
 first, and shrinks a failing one to the smallest that still fails. QuickCheck, by Claessen and Hughes in 2000, made it known;
-Cesia has `test.ForAll`. See [A case](finding.md#correct-tests-that-fail-before-and-pass-after).
+Cesia has `test.ForAll`.
 
 ## Pure function
 
 A function whose result depends only on its arguments, and that changes nothing outside. Most of Cemacs's core is pure: see
-[Inside Cemacs](internals.md#the-state-the-update-and-the-view).
+[Under the hood](internals.md#the-state-the-update-and-the-view).
 
 ## Ranking and score
 
@@ -374,29 +332,16 @@ The part of a compiler that tells, for each name the code reads, what it stands 
 the file, of its package, or of a package it uses. Cesia gives its own to tools as `cesia.Reads`, and Cemacs finds the
 references of a name with it. [Names](names.md#the-references).
 
-## Response time
-
-The time from an action, a key, to what the screen shows of it. Miller (1968) asks 0.1 second for a key's effect, and Card,
-Robertson and Mackinlay (1991) give 0.1 second as the time constant of perceptual processing, the most a screen may wait
-between two repaints for a movement to look smooth. See
-[A case](finding.md#1-the-problem-stated-precisely).
-
 ## Rope
 
 A text held as a balanced tree of pieces, so that an edit anywhere costs $O(\log n)$ and a copy shares everything. Cemacs's
-buffers are ropes: see [Inside Cemacs](internals.md#the-rope).
-
-## RSS and PSS
-
-Two measures of a program's memory: RSS, the resident set size, is what of it is in RAM, shared libraries counted whole;
-PSS, the proportional set size, divides each shared page between the programs that share it. See
-[Speed](performance.md#at-rest).
+buffers are ropes: see [Under the hood](internals.md#the-rope).
 
 ## Shaping
 
 Turning the characters of a text into the glyphs of a font and their places, kerning and ligatures included: the work of
 HarfBuzz, which SDL3_ttf calls for each text. Cemacs keeps each shaped text by its words, so that a line that moves on the
-screen is not shaped again. See [Inside Cemacs](internals.md#the-frame).
+screen is not shaped again. See [Under the hood](internals.md#the-frame).
 
 ## Shift selection
 
@@ -437,15 +382,10 @@ The colours of the editor, for each part of the window and each kind of word of 
 [ui.Dark], the one it starts with, or [ui.Light], or one of your own, which the `Theme` of the config gives and the window
 reads once, when it opens. Emacs loads its themes with `load-theme`. See [Recipes](recipes.md#your-font-tab-theme-and-window).
 
-## Threat to validity
-
-A reason why a proof could be wrong even when every number in it is true: queries chosen by the author, one project only, a
-noisy machine. A study names each threat and says how it was ruled out. See [A case](finding.md#threats-to-validity).
-
 ## Tick
 
 An event that Cemacs makes itself at each pass of its loop while something needs time counted, as the wait for the band of
-hints, or a check. See [Inside Cemacs](internals.md#the-loop-of-events).
+hints, or a check. See [Under the hood](internals.md#the-loop-of-events).
 
 ## Undo history
 
@@ -462,7 +402,7 @@ U+DFFF that UTF-16 keeps for its pairs; nothing above U+10FFFF, the last code of
 ## View of a text
 
 A part of a text named by where it starts and its size, without a copy of its bytes. The leaves of Cemacs's rope are views,
-`{Text, Start, Size, Lines}`, of the file read and of the texts typed. See [Inside Cemacs](internals.md#the-rope).
+`{Text, Start, Size, Lines}`, of the file read and of the texts typed. See [Under the hood](internals.md#the-rope).
 
 ## Visit
 
@@ -471,7 +411,7 @@ Emacs's word for opening a file in a buffer. See [Files and buffers](files.md#op
 ## Vsync
 
 Drawing in step with the refresh of the screen, so that no frame is drawn that the screen can't show. See
-[Inside Cemacs](internals.md#the-frame).
+[Under the hood](internals.md#the-frame).
 
 ## Yank
 

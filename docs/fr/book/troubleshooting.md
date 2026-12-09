@@ -261,19 +261,18 @@ limite :
 ## Lent ou occupé
 
 - **Un grand fichier prend du temps à s'ouvrir, et de la mémoire.** Environ 0,27 s et 220 MB pour 100 MB, le démarrage, la
-  vérification de l'UTF-8 et les fins de ligne de la rope en prenant l'essentiel : [Vitesse](performance.md#ouvrir-un-fichier)
-  donne les chiffres.
+  vérification de l'UTF-8 et les fins de ligne de la rope en prenant l'essentiel.
 - **Après un saut loin vers le bas d'un grand fichier, ou une recherche qui y va, les couleurs changent quelques secondes
   plus tard.** L'endroit s'affiche tout de suite, avec les couleurs de ses lignes devinées ; l'état de chaque ligne
   au-dessus de lui est ensuite lu, 25 000 lignes par tick, environ 4 s pour la dernière ligne de 100 MB, et l'écran est
   redessiné avec ses couleurs exactes. Pendant ce temps, une touche peut attendre jusqu'à environ 60 ms de plus. Les états
   sont gardés : les sauts suivants ne coûtent donc rien :
-  [À l'intérieur de Cemacs](internals.md#un-endroit-lointain-dabord-ses-couleurs-exactes-ensuite).
+  [Sous le capot](internals.md#un-endroit-lointain-dabord-ses-couleurs-exactes-ensuite).
 - **Un grand fichier Cesia ne montre pas d'erreurs.** Sa mode line dit `not checked: over 1 MB` : Cemacs ne vérifie pas un
   buffer de plus de 1 000 000 octets. [Les erreurs dans les lignes](check.md#quand-elle-tourne) dit pourquoi.
 - **Le processeur travaille pendant qu'un programme tourne.** Pendant qu'un programme tourne, qu'une vérification tourne ou
   qu'un buffer en attend une, Cemacs dessine une frame à chaque tour de sa boucle : voir
-  [À l'intérieur de Cemacs](internals.md#la-boucle-des-événements). Arrêtez un programme dont vous n'avez pas besoin.
+  [Sous le capot](internals.md#la-boucle-des-événements). Arrêtez un programme dont vous n'avez pas besoin.
 - **La sortie ne montre que ses dernières lignes.** Elle garde 1 000 lignes ; `C-c c o` les ouvre toutes comme une liste.
 
 ## Les tests

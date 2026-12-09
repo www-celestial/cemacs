@@ -5,20 +5,12 @@ anglais, comme dans le reste du livre, et quand le livre emploie un mot françai
 entrée dit ce que le mot veut dire en général, puis comment Cemacs le fait, et mène au chapitre qui le raconte. Là où Emacs
 a un autre mot pour la même chose, les deux sont donnés.
 
-## Alignment
-
-En français : l'alignement. Mettre les lettres d'une séquence sous celles d'une autre, en laissant l'une ou l'autre sauter
-des lettres, les gaps, pour que le plus de lettres possible correspondent ; un score ajoute des points pour chaque
-correspondance et en retire pour chaque gap, et le meilleur alignement a le meilleur score. Smith et Waterman l'ont trouvé
-pour l'ADN en 1981. Une requête de quelques lettres alignée avec le chemin d'un fichier, c'est ce que notent les fuzzy
-finders. Voir [Un cas](finding.md#4-la-recherche--comment-ce-genre-de-problème-se-résout).
-
 ## Anchor
 
 La ligne d'ancrage d'où Cemacs lit le code au-dessus d'une ligne de Cesia pour lui donner sa place : la ligne la plus proche
 au-dessus d'elle à la marge gauche, dans du code, qui commence un statement, après une suite de lignes qui finissent chacune
 leur statement. De là, la lecture est sûre de partir hors de tout bloc et de toute parenthèse, comme le serait la lecture de
-`cesia fmt` depuis le début du fichier. Voir [À l'intérieur de Cemacs](internals.md#lindentation).
+`cesia fmt` depuis le début du fichier. Voir [Sous le capot](internals.md#lindentation).
 
 ## Atomic rename
 
@@ -32,18 +24,13 @@ l'ancien fichier ou au nouveau, jamais à une partie de l'un ou de l'autre. POSI
 En français : l'arbre AVL. Un arbre binaire gardé équilibré : à chaque nœud, les hauteurs des deux côtés diffèrent d'au plus
 un, si bien que l'arbre reste profond d'environ $1{,}44 \log_2 n$ pour $n$ feuilles. Nommé d'après Adelson-Velsky et
 Landis, qui l'ont décrit en 1962. La rope de Cemacs est équilibrée ainsi : voir
-[À l'intérieur de Cemacs](internals.md#la-rope).
+[Sous le capot](internals.md#la-rope).
 
 ## Band of hints
 
 En français : la bande des hints. La bande qui s'ouvre au-dessus de la prompt line quand une prefix key attend depuis une
 demi-seconde, et qui liste les touches qui peuvent suivre. Emacs l'a avec `which-key-mode`. Voir
 [Fenêtre et panes](windows.md#la-bande-des-hints).
-
-## Baseline
-
-Une mesure prise avant un changement, sur la même machine et de la même façon que la mesure d'après, sans laquelle aucun
-« mieux » ne peut être montré. Voir [Un cas](finding.md#2-mesurer-avant-de-rien-changer).
 
 ## Breakpoint
 
@@ -70,7 +57,7 @@ Une touche pressée avec les modifiers (Control, Alt, Shift) tenus en même temp
 
 Une partie de taille fixe d'une longue liste, gardée comme un seul élément d'une liste plus courte, pour que couper ou
 prolonger la longue liste copie une partie et la liste courte, pas tout ce qui vient avant l'endroit. Cemacs garde les états
-de ses couleurs en chunks de 1 024 lignes. Voir [À l'intérieur de Cemacs](internals.md#les-couleurs).
+de ses couleurs en chunks de 1 024 lignes. Voir [Sous le capot](internals.md#les-couleurs).
 
 ## Clipboard
 
@@ -118,33 +105,13 @@ Cemacs. Emacs l'appelle le point. Voir [Édition](editing.md#le-curseur).
 Un language server est un programme qui connaît un langage et donne à n'importe quel éditeur les erreurs, les completions et
 les définitions de son code, par le Language Server Protocol ; un debug adapter fait de même pour un debugger, par le Debug
 Adapter Protocol. Cemacs est le client d'un seul language server, `cesia lsp`, pour les définitions et la documentation
-de Cesia (voir [Les noms](names.md)) ; son debugger est intégré, pour Cesia, et ne parle pas le Debug Adapter Protocol :
-voir [Cemacs et les autres éditeurs](comparison.md#en-fonctions).
+de Cesia (voir [Les noms](names.md)) ; son debugger est intégré, pour Cesia, et ne parle pas le Debug Adapter Protocol.
 
 ## Definition and reference
 
 La définition d'un nom est la ligne qui lui donne sa valeur : `defn Total(prices)`, `Rate = 20`, `struct Rect`. Une
 référence est un endroit qui lit ce nom. Emacs appelle le travail d'aller de l'une aux autres les cross references, *xref* :
 `M-.` et `M-?` dans Cemacs aussi. [Noms](names.md).
-
-## Delta debugging
-
-Une façon de trouver la cause d'un échec en réduisant l'entrée qui échoue : enlever des morceaux, garder l'entrée plus petite
-tant qu'elle échoue encore, et continuer avec des morceaux plus petits jusqu'à ce que plus rien ne puisse partir. Le `ddmin`
-de Zeller et Hildebrandt (2002). Il a réduit chaque requête qui ne trouvait rien à une seule espace. Voir
-[Un cas](finding.md#3-une-hypothèse-qui-pourrait-être-réfutée).
-
-## Differential test
-
-Un test qui fait tourner deux programmes qui résolvent le même problème sur les mêmes entrées et compare leurs réponses, si
-bien que chacun vérifie l'autre. Les rangs des fichiers de Cemacs sont vérifiés contre le `matchfuzzy()` de Vim. Voir
-[Un cas](finding.md#la-qualité--le-fichier-voulu-vient-en-premier).
-
-## Dynamic programming
-
-En français : la programmation dynamique. Résoudre un problème à partir des réponses de ses parties plus petites, chacune
-gardée dans une table et calculée une seule fois, au lieu d'essayer chaque possibilité : le meilleur alignement de deux
-textes, case par case, chacune à partir des cases d'avant. Voir [Un cas](finding.md#lalignement-et-sa-table).
 
 ## Echo area
 
@@ -162,7 +129,7 @@ fait avec `electric-indent-mode`, Vim et Neovim avec `'indentkeys'`. Dans un fic
 
 Une façon de construire un programme interactif à partir d'un seul état, d'une fonction qui fait l'état suivant à partir
 d'un événement, et d'une fonction qui dessine un état ; nommée d'après le langage Elm. Cemacs est construit ainsi : voir
-[À l'intérieur de Cemacs](internals.md#létat-la-mise-à-jour-et-la-vue).
+[Sous le capot](internals.md#létat-la-mise-à-jour-et-la-vue).
 
 ## Encoding
 
@@ -174,39 +141,39 @@ n'écrit que l'UTF-8 : voir [Fichiers et buffers](files.md#les-encodages).
 En français : la boucle des événements. La boucle au cœur d'un programme qui a une fenêtre : elle attend un événement, une
 touche, la souris, un changement de taille, le donne au programme, dessine ce qui a changé, et attend à nouveau. Bien
 attendre veut dire dormir dans le système jusqu'à ce qu'un événement arrive, ce qui ne coûte pas de processeur, plutôt que
-d'en chercher un encore et encore. Voir [À l'intérieur de Cemacs](internals.md#la-boucle-des-événements).
+d'en chercher un encore et encore. Voir [Sous le capot](internals.md#la-boucle-des-événements).
 
 ## Fiber and channel
 
 Une fiber est une tâche de Cesia qui tourne à côté des autres dans un même programme, en prenant son tour avec elles ; un
 channel est une file d'attente par laquelle des fibers s'envoient des valeurs. Cemacs attend une vérification et la sortie
 d'un programme dans des fibers, pour que la frappe n'attende jamais. Voir
-[À l'intérieur de Cemacs](internals.md#la-boucle-des-événements).
+[Sous le capot](internals.md#la-boucle-des-événements).
 
 ## Frame
 
 Dans Emacs, une fenêtre du système, qui contient les windows d'Emacs ; Cemacs l'appelle la fenêtre. Aussi, une image
 dessinée à l'écran d'un coup, comme dans « frames par seconde » : Cemacs en fait une à partir de son état à chaque
-événement. Voir [Fenêtre et panes](windows.md) et [À l'intérieur de Cemacs](internals.md#la-frame).
+événement. Voir [Fenêtre et panes](windows.md) et [Sous le capot](internals.md#la-frame).
 
 ## Gap and gap penalty
 
 Dans un alignement, les lettres d'un texte que l'autre saute ; la penalty est ce que le score perd pour elles. fzy fait payer
 0,01 par lettre sautée entre deux lettres qui correspondent, et 0,005 par lettre avant la première ou après la dernière ;
-l'affine gap de Gotoh coûte un prix pour l'ouvrir et un prix plus petit par lettre. Voir [Un cas](finding.md#le-score-de-fzy).
+l'affine gap de Gotoh coûte un prix pour l'ouvrir et un prix plus petit par lettre.
 
 ## Gap buffer
 
 Un texte dans un seul bloc de mémoire avec un trou à l'endroit de la dernière modification, si bien que taper là ne coûte
 rien et qu'une modification lointaine déplace d'abord le trou. GNU Emacs garde ainsi ses buffers ; Cemacs emploie une rope.
-Voir [À l'intérieur de Cemacs](internals.md#pourquoi-une-rope).
+Voir [Sous le capot](internals.md#pourquoi-une-rope).
 
 ## Garbage collector
 
 La partie d'un runtime qui libère la mémoire des valeurs que plus rien n'atteint, le garbage. Celui d'OCaml, sous Cesia, fait
 les valeurs dans un petit minor heap et libère celles qui meurent jeunes à sa minor collection suivante, sans coût pour
 chaque valeur morte ; les autres, il les libère peu à peu, à un rythme fixé par ce que le programme alloue : ce que laisse
-l'ouverture d'un grand fichier peut rester en mémoire un moment après elle. Voir [Vitesse](performance.md#au-repos).
+l'ouverture d'un grand fichier peut rester en mémoire un moment après elle.
 
 ## Goal column
 
@@ -242,7 +209,7 @@ est un, pour que vos changements et le nouveau code de Cemacs ne se rencontrent 
 ## Immediate mode
 
 Une façon de dessiner une interface où le programme refait la frame entière à partir de son état chaque fois, et où aucun
-widget ne garde un état à lui. Cemacs dessine ainsi : voir [À l'intérieur de Cemacs](internals.md#la-frame).
+widget ne garde un état à lui. Cemacs dessine ainsi : voir [Sous le capot](internals.md#la-frame).
 
 ## Incremental search
 
@@ -270,7 +237,7 @@ reçoit la config de Cemacs et la rend changée, à chaque touche ; `C-c f c` l'
 En français : la coloration à la demande. Colorer le code d'un buffer quand une partie en est montrée, et non en entier à son
 ouverture : le jit-lock d'Emacs. Cemacs colore les lignes de l'écran à partir des états des lignes du dessus, et, quand
 celles-ci sont loin, montre l'écran tout de suite avec ses états devinés, et les rend exacts au fil des ticks suivants. Voir
-[À l'intérieur de Cemacs](internals.md#un-endroit-lointain-dabord-ses-couleurs-exactes-ensuite).
+[Sous le capot](internals.md#un-endroit-lointain-dabord-ses-couleurs-exactes-ensuite).
 
 ## Key binding and keymap
 
@@ -292,12 +259,12 @@ La liste d'Emacs des derniers textes coupés, que `M-y` parcourt après `C-y`. C
 Une partie d'une vue refaite seulement quand ce à partir de quoi elle est faite a changé ; sinon, celle faite avant est
 employée. Elm l'appelle `Html.Lazy`. Cemacs garde les tokens de chaque ligne de l'écran rangés par son texte, sa largeur et
 l'état à son début. Garder un résultat rangé par les arguments à partir desquels il a été fait s'appelle la memoization. Voir
-[À l'intérieur de Cemacs](internals.md#la-frame).
+[Sous le capot](internals.md#la-frame).
 
 ## Lexer
 
 La première étape de la lecture du code, qui le découpe en mots, ses tokens. Les couleurs de Cemacs viennent d'un lexer à
-lui, qui lit une ligne à la fois et ne s'arrête jamais sur une erreur. Voir [À l'intérieur de Cemacs](internals.md#les-couleurs).
+lui, qui lit une ligne à la fois et ne s'arrête jamais sur une erreur. Voir [Sous le capot](internals.md#les-couleurs).
 
 ## Line end
 
@@ -320,19 +287,6 @@ ressemble le plus à un major mode. Voir [Fenêtre et panes](windows.md#la-mode-
 La mark est un second endroit d'un buffer, que vous posez ; le texte entre elle et le curseur est la region, que Cemacs
 appelle la sélection. Voir [Édition](editing.md#la-mark-et-la-sélection).
 
-## Mean reciprocal rank
-
-Une mesure d'un classement : chaque requête marque 1 divisé par le rang de sa bonne réponse, 1 quand elle est première, 1/2
-deuxième, 0 quand elle n'y est pas, et on prend la moyenne sur les requêtes. Elle vient de TREC-8, en 1999. La liste des
-fichiers d'un projet marque 0,898 sur 41 requêtes, contre 0,597 avant qu'elle classe. Voir
-[Un cas](finding.md#comment-le-classement-se-mesure).
-
-## Median and its interval
-
-En français : la médiane et son intervalle. La médiane de n mesures est celle du milieu une fois qu'elles sont triées ; son
-intervalle à 95 % va d'une mesure triée à une autre, et contient la vraie médiane avec une probabilité d'au moins 95 %. Voir
-[Vitesse](performance.md#comment-cest-mesuré).
-
 ## Minibuffer
 
 Le buffer d'Emacs, en bas de la frame, où vous tapez la réponse à une question. La prompt line de Cemacs le fait, et n'est
@@ -346,7 +300,7 @@ curseur, le nombre d'erreurs. Voir [Fenêtre et panes](windows.md#la-mode-line).
 ## O(log n)
 
 Un coût qui croît avec le logarithme de la taille $n$ : doubler la taille ajoute environ un pas. Une modification de la rope
-de Cemacs coûte $O(\log n)$ visites de nœuds. Voir [À l'intérieur de Cemacs](internals.md#la-rope).
+de Cemacs coûte $O(\log n)$ visites de nœuds. Voir [Sous le capot](internals.md#la-rope).
 
 ## Pane
 
@@ -358,14 +312,14 @@ Une partie de la fenêtre qui montre un buffer, avec sa propre mode line ; Emacs
 Une persistent data structure garde ses anciennes versions entières quand elle change, en faisant de nouvelles parties et en
 partageant les autres avec l'ancienne version : ce partage est le structural sharing. Chaque valeur de Cesia est
 persistante, ce qui rend peu coûteux l'historique d'annulation et les copies d'un buffer. Voir
-[À l'intérieur de Cemacs](internals.md#létat-la-mise-à-jour-et-la-vue).
+[Sous le capot](internals.md#létat-la-mise-à-jour-et-la-vue).
 
 ## Piece table
 
 Une façon de garder le texte d'un éditeur : le fichier lu reste tel qu'il était, jamais copié, et le texte est une suite de
 morceaux, chacun un span du fichier ou d'un texte des modifications. Crowley l'a comparée à cinq autres en 1998 et l'a
 trouvée la meilleure ; Visual Studio Code garde son texte dans un piece tree, les morceaux dans un arbre équilibré. La rope
-de Cemacs en est une : ses feuilles sont des vues des textes. Voir [À l'intérieur de Cemacs](internals.md#la-rope).
+de Cemacs en est une : ses feuilles sont des vues des textes. Voir [Sous le capot](internals.md#la-rope).
 
 ## Project
 
@@ -382,14 +336,13 @@ d'Emacs. Voir [Fenêtre et panes](windows.md#la-prompt-line).
 
 Un test qui énonce une règle qui doit tenir pour chaque entrée, puis l'essaie sur des centaines d'entrées faites au hasard,
 les plus petites d'abord, et réduit une entrée qui échoue à la plus petite qui échoue encore. QuickCheck, de Claessen et
-Hughes en 2000, l'a fait connaître ; Cesia a `test.ForAll`. Voir
-[Un cas](finding.md#correct--des-tests-qui-échouent-avant-et-passent-après).
+Hughes en 2000, l'a fait connaître ; Cesia a `test.ForAll`.
 
 ## Pure function
 
 En français : la fonction pure. Une fonction dont le résultat ne dépend que de ses arguments, et qui ne change rien
 au-dehors. L'essentiel du core de Cemacs est pur : voir
-[À l'intérieur de Cemacs](internals.md#létat-la-mise-à-jour-et-la-vue).
+[Sous le capot](internals.md#létat-la-mise-à-jour-et-la-vue).
 
 ## Ranking and score
 
@@ -404,30 +357,17 @@ La partie d'un compilateur qui dit, pour chaque nom que lit le code, ce qu'il d�
 une définition du fichier, de son package ou d'un package qu'il utilise. Cesia donne le sien aux outils, `cesia.Reads`, et
 Cemacs trouve avec lui les références d'un nom. [Noms](names.md#les-références).
 
-## Response time
-
-En français : le temps de réponse. Le temps qui va d'une action, une touche, à ce que l'écran en montre. Miller (1968)
-demande 0,1 seconde pour l'effet d'une touche, et Card, Robertson et Mackinlay (1991) donnent 0,1 seconde comme la
-constante de temps du traitement perceptif, le plus qu'un écran puisse attendre entre deux redessins pour qu'un mouvement
-paraisse fluide. Voir [Un cas](finding.md#1-le-problème-énoncé-précisément).
-
 ## Rope
 
 Un texte gardé comme un arbre équilibré de morceaux, si bien qu'une modification n'importe où coûte $O(\log n)$ et qu'une
-copie partage tout. Les buffers de Cemacs sont des ropes : voir [À l'intérieur de Cemacs](internals.md#la-rope).
-
-## RSS and PSS
-
-Deux mesures de la mémoire d'un programme : la RSS, la resident set size, est la part de lui qui est en RAM, les
-bibliothèques partagées comptées en entier ; la PSS, la proportional set size, divise chaque page partagée entre les
-programmes qui la partagent. Voir [Vitesse](performance.md#au-repos).
+copie partage tout. Les buffers de Cemacs sont des ropes : voir [Sous le capot](internals.md#la-rope).
 
 ## Shaping
 
 Faire des caractères d'un texte les glyphes d'une police et leurs places, le kerning (l'espacement propre à chaque paire de
 lettres) et les ligatures compris : le travail de HarfBuzz, que SDL3_ttf appelle pour chaque texte. Cemacs garde chaque texte
 passé par le shaping rangé par ses mots, pour qu'une ligne qui bouge à l'écran ne repasse pas par le shaping. Voir
-[À l'intérieur de Cemacs](internals.md#la-frame).
+[Sous le capot](internals.md#la-frame).
 
 ## Shift selection
 
@@ -472,16 +412,10 @@ Cemacs, un record de couleurs : [ui.Dark], celui avec lequel il démarre, ou [ui
 `Theme` de la config et que la fenêtre lit une fois, quand elle s'ouvre. Emacs charge ses thèmes par `load-theme`. Voir
 [Recettes](recipes.md#votre-police-votre-tab-votre-thème-et-votre-fenêtre).
 
-## Threat to validity
-
-Une raison pour laquelle une preuve pourrait être fausse même quand chacun de ses nombres est vrai : des requêtes choisies
-par l'auteur, un seul projet, une machine bruyante. Une étude nomme chaque threat et dit comment elle a été écartée. Voir
-[Un cas](finding.md#les-threats-to-validity).
-
 ## Tick
 
 Un événement que Cemacs fait lui-même à chaque tour de sa boucle tant que quelque chose demande que le temps soit compté,
-comme l'attente de la bande des hints, ou une vérification. Voir [À l'intérieur de Cemacs](internals.md#la-boucle-des-événements).
+comme l'attente de la bande des hints, ou une vérification. Voir [Sous le capot](internals.md#la-boucle-des-événements).
 
 ## Undo history
 
@@ -499,7 +433,7 @@ d'Unicode. Voir [Fichiers et buffers](files.md#les-encodages).
 
 En français : la vue d'un texte. Une partie d'un texte nommée par l'endroit où elle commence et sa taille, sans copie de ses
 octets. Les feuilles de la rope de Cemacs sont des vues, `{Text, Start, Size, Lines}`, du fichier lu et des textes tapés.
-Voir [À l'intérieur de Cemacs](internals.md#la-rope).
+Voir [Sous le capot](internals.md#la-rope).
 
 ## Visit
 
@@ -508,7 +442,7 @@ Le mot d'Emacs pour l'ouverture d'un fichier dans un buffer. Voir [Fichiers et b
 ## Vsync
 
 Dessiner au rythme du rafraîchissement de l'écran, pour qu'aucune frame ne soit dessinée que l'écran ne peut pas montrer.
-Voir [À l'intérieur de Cemacs](internals.md#la-frame).
+Voir [Sous le capot](internals.md#la-frame).
 
 ## Yank
 

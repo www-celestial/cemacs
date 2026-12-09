@@ -166,10 +166,8 @@ bien que la frappe n'attend jamais ; une nouvelle question prend la place d'une 
 sur une ligne puis son JSON, leurs réponses viennent comme des lignes de JSON, dans l'ordre, lues depuis une fiber.
 `tools/names.ce` parle à `cesia lsp` comme le dit le protocole : du JSON après un en-tête `Content-Length`, les colonnes en
 unités de code UTF-16.
-Ainsi rien de ce travail ne se charge quand Cemacs démarre :
-chaque ligne de Cesia qui se charge au démarrage coûte environ 5 µs, davantage à mesure que le code grandit, et les quatre
-programmes et leurs packages contiennent environ 2 000 lignes, qui ajouteraient plus de 8 ms à chaque démarrage. Une
-question coûte plutôt un processus, environ 15 ms pour démarrer et charger, puis son travail.
+Ainsi rien de ce travail ne se charge quand Cemacs démarre, qui reste rapide : une question coûte plutôt un
+processus, lancé quand elle est posée.
 
 ## Sécurité
 
@@ -193,11 +191,10 @@ question coûte plutôt un processus, environ 15 ms pour démarrer et charger, p
   les dossiers au-dessus.
 - Une question qui prend plus de 10 secondes est terminée.
 
-## Vitesse
+## Pendant que vous tapez
 
-Une définition, une documentation ou une signature est un message à `cesia lsp`, sous la milliseconde une fois qu'il
-tourne, environ 20 ms pour son démarrage à la première question ; les références et un renommage ajoutent un processus, que
-Cesia démarre, dans lequel elle charge src/lookup, et qu'elle lance, davantage pour un nom lu dans beaucoup de fichiers,
-tout cela en arrière-plan ; [Vitesse](performance.md#les-questions-de-srcide) donne les mesures.
+Une définition, une documentation ou une signature est un message à `cesia lsp`, qui démarre à la première question ;
+les références et un renommage ajoutent un processus, plus long pour un nom lu dans beaucoup de fichiers, tout cela en
+arrière-plan.
 Taper ne coûte rien de plus : aucune touche qui tape ne demande quoi que ce soit, et la signature est demandée au plus une
 fois pour une place du curseur, une demi-seconde après la dernière touche.

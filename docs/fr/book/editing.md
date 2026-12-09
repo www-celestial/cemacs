@@ -202,8 +202,8 @@ textOf(press.Press(["ys = [f(x),", "enter", "g(x)", "enter", "]"], editor("", "a
 Mesuré sur tous les fichiers de Cesia et de Cemacs, formatés par fmt, 768 fichiers de 36 038 lignes : Tab laisse chacune des
 36 038 lignes là où elle est, et une ligne tapée avec Enter et son premier mot arrive là où le code formaté la met pour
 36 000 d'entre elles, 99,89 %. Les 38 autres sont des dispositions que fmt garde et qu'aucune règle ne devine, comme un
-exemple juste sous les mots d'un commentaire, sans ligne vide avant lui. [À l'intérieur de Cemacs](internals.md#lindentation)
-dit comment une ligne se lit, et [Vitesse](performance.md#enter-et-tab-dans-un-fichier-de-cesia) ce que cela coûte.
+exemple juste sous les mots d'un commentaire, sans ligne vide avant lui. [Sous le capot](internals.md#lindentation)
+dit comment une ligne se lit.
 
 ## La completion
 
@@ -259,7 +259,7 @@ textOf(press.Press(["M->", "list.Ord", "tab"], editor("", "a.ce"))) --> "use std
 ```
 
 La liste montre huit mots à la fois, et défile avec le mot choisi. Dans un fichier d'un autre langage, Tab tape son texte
-comme avant, et ne complète pas. [Vitesse](performance.md#la-completion) donne ce que coûte une completion.
+comme avant, et ne complète pas.
 
 ## Les formes de Cesia
 

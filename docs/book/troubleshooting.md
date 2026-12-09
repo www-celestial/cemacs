@@ -260,15 +260,15 @@ None of these should happen with the code as it is; each comes from a change to 
 ## Slow or busy
 
 - **A large file takes a while to open, and memory.** About 0.27 s and 220 MB for 100 MB, the start, the check of UTF-8
-  and the line ends of the rope taking most of it: [Speed](performance.md#opening-a-file) has the numbers.
+  and the line ends of the rope taking most of it.
 - **After a jump far down a large file, or a search that goes there, the colours change a few seconds later.** The place
   shows at once, with the colours of its lines guessed; the state of every line above it is then read, 25,000 lines a tick,
   about 4 s for the last line of 100 MB, and the screen is drawn again with its exact colours. Meanwhile a key can wait up to
-  about 60 ms more. The states are kept, so the next jumps cost nothing: [Inside Cemacs](internals.md#a-far-place-first-its-exact-colours-after).
+  about 60 ms more. The states are kept, so the next jumps cost nothing: [Under the hood](internals.md#a-far-place-first-its-exact-colours-after).
 - **A large Cesia file shows no errors.** Its mode line says `not checked: over 1 MB`: Cemacs doesn't check a buffer over
   1,000,000 bytes. [Errors in the lines](check.md#when-it-runs) tells why.
 - **The processor works while a program runs.** While a program runs, a check runs or a buffer waits for one, Cemacs draws a
-  frame at each pass of its loop: see [Inside Cemacs](internals.md#the-loop-of-events). Stop a program you don't need.
+  frame at each pass of its loop: see [Under the hood](internals.md#the-loop-of-events). Stop a program you don't need.
 - **The output shows only its last lines.** It keeps 1,000 lines; `C-c c o` opens them all as a list.
 
 ## The tests

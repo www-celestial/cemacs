@@ -59,15 +59,11 @@ the keys of Cemacs are a value of its own code, which any Cesia program can read
     the reload while it runs.
 15. [Recipes](recipes.md): small tasks done in `user/`, each with its code, its key and what it shows: your settings, files
     at the start, a new buffer, a group of keys, a question, a list, a hook, an app.
-16. [Inside Cemacs](internals.md): the state and its update, the rope, the history, the colours, the indent, the frame, the loop of
-    events, saving.
-17. [Speed](performance.md): what was measured, how, and the numbers.
-18. [Cemacs and other editors](comparison.md): beside GNU Emacs, Neovim, Vim and VS Code, in numbers and in features.
-19. [A case: finding a file from a few letters](finding.md): one real problem, from its statement to the proof that it is
-    solved, by the methods of research: a baseline, a hypothesis, the papers, the smallest change, tests and measures.
-20. [Troubleshooting](troubleshooting.md): every message of Cemacs, what it means and what to do.
-21. [Glossary](glossary.md): the words of editors, as Cemacs uses them.
-22. [References](references.md): the works and standards that Cemacs follows.
+16. [Under the hood](internals.md): how Cemacs is built: the state and its update, the rope, the history, the colours,
+    the indent, the frame, the loop of events, saving.
+17. [Troubleshooting](troubleshooting.md): every message of Cemacs, what it means and what to do.
+18. [Glossary](glossary.md): the words of editors, as Cemacs uses them.
+19. [References](references.md): the works and standards that Cemacs follows.
 
 The reference, under [Reference](ref/index.html), lists every package of Cemacs and every public name, from its code.
 
