@@ -58,9 +58,13 @@ expect(value.Len(marks) == 1 and marks[1].Line == 3 and marks[1].Column == 0 and
 expect(not check.IsDue(here(done)) and not commands.Moving(done), "checked, the editor stops ticking")
 expect("1 error" in list.Map(c -> c.Text, list.Filter(c -> c.Kind == "text", view.View(done))), "the mode line counts it")
 
-(* M-g n goes to it and says it; typing on its line takes it away. *)
+(* M-g n goes to it and says it, with its code, its hint and the fix that C-c c a makes; the fix leaves no mark at the next check, and typing on its
+   line takes it away too. *)
 went = press.Press(["M-<", "M-g", "n"], done)
-expect(here(went).Cursor.Line == 3 and here(went).Cursor.Column == 0 and went.Message == "Module \"io\" has no name \"Prnt\".", "M-g n: $(went.Message)")
+expect(here(went).Cursor.Line == 3 and here(went).Cursor.Column == 0 and went.Message == "Module \"io\" has no name \"Prnt\". [E0204]  Did you mean io.Print?  C-c c a: Write io.Print", "M-g n: $(went.Message)")
+made = press.Press(["C-c", "c", "a"], went)
+expect(rope.Text(here(made).Rope) == "use std/io\nio.Print(1)\nio.Print(2)" and made.Message == "Fixed: Write io.Print.", "C-c c a: $(made.Message) $(rope.Text(here(made).Rope))")
+expect(value.Len(text.MarksOf(here(ticked(made)))) == 0, "the fix leaves no mark")
 fixed = press.Press(["C-f", "C-f", "C-f", "C-f", "C-f", "i"], went)
 expect(value.Len(text.MarksOf(here(fixed))) == 0, "typing on the line drops its mark")
 again = ticked(fixed)

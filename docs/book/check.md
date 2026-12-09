@@ -12,12 +12,13 @@ Each error or warning is a mark on a span of a line, the characters it is about:
 
 - a line of two pixels under the span, red for an error, amber for a warning; a span takes at least one character;
 - the number of the line in the same colour;
-- the words of the first mark of the line, errors first, two characters after the end of the line, in a quieter tone of the
-  same colour, with `(+2)` when the line has two more; they are cut at the edge of the pane, and left out when fewer than
-  four columns are free;
+- the words of the first mark of the line, errors first, and its code, as `[E0201]`, two characters after the end of the
+  line, in a quieter tone of the same colour, with `(+2)` when the line has two more; they are cut at the edge of the pane,
+  and left out when fewer than four columns are free;
 - the count of the buffer's marks in its mode line, as `2 errors, 1 warning`, red when there is an error;
 - on the prompt line, when nothing else is said there: the mark under the cursor, from the start of its span to just after
-  it, or else the first mark of the cursor's line, with its hint, the words that say how to fix it.
+  it, or else the first mark of the cursor's line, with its code, its hint, the words that say how to fix it, and the fix
+  that `C-c c a` makes, when it has one (see [Codes and fixes](#codes-and-fixes)).
 
 The words at the end of the line are drawn, not typed: they are not in the text, and the cursor never goes into them.
 
@@ -33,11 +34,12 @@ cesia check --json --stdin PATH
 
 `--stdin` gives it the text of the buffer on its input, so it checks the text as you see it, saved or not, with the other
 files of its package as they are on disk; `--json` makes it write one JSON object per line, which [check.Marks] reads. Cesia
-counts columns from 1, Cemacs from 0, and Cemacs keeps the marks of the buffer's own file only:
+counts columns from 1, Cemacs from 0, and Cemacs keeps the marks of the buffer's own file only, each with its code and its
+fixes:
 
 ```cesia
 use src/check
-check.Marks("{\"file\": \"a.ce\", \"line\": 2, \"column\": 3, \"end\": 7, \"severity\": \"error\", \"message\": \"m\", \"hint\": null}", "a.ce") --> [{Line: 2, Column: 2, End: 6, Severity: "error", Message: "m", Hint: missing}]
+check.Marks("{\"file\": \"a.ce\", \"line\": 2, \"column\": 3, \"end\": 7, \"severity\": \"error\", \"message\": \"m\", \"hint\": null, \"code\": \"E0201\", \"fixes\": []}", "a.ce") --> [{Line: 2, Column: 2, End: 6, Severity: "error", Message: "m", Hint: missing, Code: "E0201", Fixes: []}]
 ```
 
 `cesia check` is the same check that `cesia lsp`, Cesia's language server, gives other editors. Cemacs runs the command, not
@@ -104,6 +106,33 @@ Enter on line 1 moves the mark of line 3 to line 4; typing on line 3 takes it aw
 
 Both go round the ends of the buffer, and a buffer with no mark says `No error here.` `M-g n` and `M-g p` are the keys of
 Emacs's `next-error` and `previous-error`; `M-g` alone is a group, `errors`, so the band of hints shows them.
+
+## Codes and fixes
+
+Each mark of `cesia check` has a code, as `E0201` for a name that doesn't exist, written after its words, at the end of the
+line and on the prompt line, as `cesia check` writes it in a terminal. `cesia explain E0201` tells more of it, and Cesia's
+book has a page for each code.
+
+Many marks also come with a fix, a change of the text that answers them, as writing the `use` line that a package needs. The
+prompt line names the fix of the mark at the cursor after the keys that make it, `C-c c a: Write use std/list`:
+
+| Keys | Command | What it does |
+|---|---|---|
+| `C-c c a` | [check.Fix] | makes the fix of the mark at the cursor, in one step of undo, and says `Fixed: ` and its title |
+
+A mark with several fixes gets its first safe one, as `cesia lsp` prefers them, or else its first. A fix is made on the text
+that was checked only: after an edit, `C-c c a` says `The text changed since its check: the fix waits for the next one.`
+until the next pause checks it again. With no fix at the cursor, it says `No fix here.` From a terminal, `cesia check --fix`
+makes the safe fixes of every file at once.
+
+```cesia
+use src/rope
+found = {Line: 2, Column: 4, End: 8, Severity: "error", Message: "Name \"totl\" doesn't exist.", Hint: "Did you mean total?",
+  Code: "E0201", Fixes: [{Title: "Write total", Safe: false, Edits: [{Line: 2, Column: 4, EndLine: 2, End: 8, Text: "total"}]}]}
+text.MarkWords(found) --> "Name \"totl\" doesn't exist. [E0201]"
+text.MarkSaid(found) --> "Name \"totl\" doesn't exist. [E0201]  Did you mean total?  C-c c a: Write total"
+rope.Text(text.Replaced(text.MarkFix(found).Edits, text.Of("total = 1\nx = totl + 1", "a.ce")).Rope) --> "total = 1\nx = total + 1"
+```
 
 ## The hooks of the check
 

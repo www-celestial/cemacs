@@ -1,5 +1,6 @@
 (** Tests of the check: run with cesia test . The process itself runs in tests/check-check.ce. *)
 use src/check
+use src/rope
 use core/commands
 use src/emacs
 use core/text
@@ -69,3 +70,29 @@ end
 isBigNotChecked() = value.IsMissing(check.Running(bigChecked())) and not check.IsDue(bigChecked().Buffers[1]) and not check.Moving(bigChecked()) and value.Len(marksOf(bigChecked())) == 0
 isBigSaidInMode() = "not checked: over 1 MB" in list.Map(c -> c.Text, list.Filter(c -> c.Kind == "text", view.View(bigChecked())))
 isLimitChecked() = not value.IsMissing(check.Running(check.Idle(0.0, view.Start([text.Of(atLimit, "a.ce")], look, cell, 800, 600))))
+
+(* The code of each mark beside its words, and the fix it offers made by C-c c a, as cesia check --json gives them. *)
+coded = "{\"file\": \"a.ce\", \"line\": 2, \"column\": 5, \"end\": 13, \"severity\": \"error\", \"message\": \"Name \\\"list\\\" doesn't exist.\", \"hint\": \"list is a package of std/: write use std/list first.\", \"code\": \"E0201\", \"fixes\": [{\"title\": \"Write use std/list\", \"safe\": true, \"edits\": [{\"line\": 2, \"column\": 1, \"endLine\": 2, \"endColumn\": 1, \"text\": \"use std/list\\n\"}]}]}\n"
+codedText = "use std/io\nx = list.Map(v -> v, [1])\n"
+defn codedState()
+  (** A check of a.ce ended with a mark that has a code and a fix, the cursor on that mark. *)
+  s = ended(codedText, result.Ok({Code: 1, Out: coded, Err: ""}))
+  s.Buffers[1] = text.Place(2, 6, s.Buffers[1])
+  s
+end
+texts(s) = list.Map(c -> c.Text, list.Filter(c -> c.Kind == "text", view.View(s)))
+isCodeKept() = check.Marks(coded, "a.ce")[1].Code == "E0201" and value.IsMissing(check.Marks(out, "a.ce")[1].Code) and value.Len(check.Marks(out, "a.ce")[1].Fixes) == 0
+isCodeAtLineEnd() = "Name \"list\" doesn't exist. [E0201]" in texts(codedState())
+isCodeAndFixOnPromptLine() = "Name \"list\" doesn't exist. [E0201]  list is a package of std/: write use std/list first.  C-c c a: Write use std/list" in texts(codedState())
+isCodeSaidByNextError() = str.StartsWith("Name \"list\" doesn't exist. [E0201]", check.NextError(ended(codedText, result.Ok({Code: 1, Out: coded, Err: ""}))).Message)
+isFixBound() = value.IsFunction(check.Keys()["C-c c a"])
+defn isFixMade()
+  s = check.Fix(codedState())
+  rope.Text(s.Buffers[1].Rope) == "use std/io\nuse std/list\nx = list.Map(v -> v, [1])\n" and s.Message == "Fixed: Write use std/list." and check.IsDue(s.Buffers[1])
+end
+isNoFixWithoutMark() = check.Fix(stateOf("x")).Message == "No fix here."
+defn isStaleFixWaiting()
+  s = codedState()
+  s.Buffers[1] = text.Place(2, 6, text.InsertWords("y", text.Place(1, 0, s.Buffers[1])))
+  check.Fix(s).Message == "The text changed since its check: the fix waits for the next one."
+end

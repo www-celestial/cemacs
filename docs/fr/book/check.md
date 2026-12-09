@@ -13,12 +13,13 @@ Chaque erreur ou warning est une marque sur un span d'une ligne (une plage de ca
 
 - un trait de deux pixels sous le span, rouge pour une erreur, ambre pour un warning ; un span prend au moins un caractère ;
 - le numéro de la ligne dans la même couleur ;
-- les mots de la première marque de la ligne, les erreurs d'abord, deux caractères après le bout de la ligne, dans un ton
-  plus discret de la même couleur, avec `(+2)` quand la ligne en a deux de plus ; ils sont coupés au bord du pane, et
-  laissés de côté quand moins de quatre colonnes sont libres ;
+- les mots de la première marque de la ligne, les erreurs d'abord, et son code, comme `[E0201]`, deux caractères après le
+  bout de la ligne, dans un ton plus discret de la même couleur, avec `(+2)` quand la ligne en a deux de plus ; ils sont
+  coupés au bord du pane, et laissés de côté quand moins de quatre colonnes sont libres ;
 - le nombre des marques du buffer dans sa mode line, comme `2 errors, 1 warning`, en rouge quand il y a une erreur ;
 - sur la prompt line, quand rien d'autre n'y est dit : la marque sous le curseur, du début de son span jusqu'à juste après
-  lui, ou à défaut la première marque de la ligne du curseur, avec son hint, les mots qui disent comment la corriger.
+  lui, ou à défaut la première marque de la ligne du curseur, avec son code, son hint, les mots qui disent comment la
+  corriger, et le correctif que fait `C-c c a`, quand elle en a un (voir [Codes et correctifs](#codes-et-correctifs)).
 
 Les mots au bout de la ligne sont dessinés, pas tapés : ils ne sont pas dans le texte, et le curseur n'y entre jamais.
 
@@ -35,11 +36,11 @@ cesia check --json --stdin PATH
 `--stdin` lui donne le texte du buffer sur son entrée : elle vérifie donc le texte tel que vous le voyez, enregistré ou non,
 avec les autres fichiers de son package tels qu'ils sont sur le disque ; `--json` lui fait écrire un objet JSON par ligne,
 que lit [check.Marks]. Cesia compte les colonnes à partir de 1, Cemacs à partir de 0, et Cemacs ne garde que les marques du
-fichier du buffer lui-même :
+fichier du buffer lui-même, chacune avec son code et ses correctifs :
 
 ```cesia
 use src/check
-check.Marks("{\"file\": \"a.ce\", \"line\": 2, \"column\": 3, \"end\": 7, \"severity\": \"error\", \"message\": \"m\", \"hint\": null}", "a.ce") --> [{Line: 2, Column: 2, End: 6, Severity: "error", Message: "m", Hint: missing}]
+check.Marks("{\"file\": \"a.ce\", \"line\": 2, \"column\": 3, \"end\": 7, \"severity\": \"error\", \"message\": \"m\", \"hint\": null, \"code\": \"E0201\", \"fixes\": []}", "a.ce") --> [{Line: 2, Column: 2, End: 6, Severity: "error", Message: "m", Hint: missing, Code: "E0201", Fixes: []}]
 ```
 
 `cesia check` est la même vérification que celle que `cesia lsp`, le language server de Cesia (le serveur qui donne aux
@@ -115,6 +116,35 @@ Enter sur la ligne 1 déplace la marque de la ligne 3 à la ligne 4 ; taper sur 
 Les deux font le tour par les bouts du buffer, et un buffer sans marque dit `No error here.` `M-g n` et `M-g p` sont les
 touches du `next-error` et du `previous-error` d'Emacs ; `M-g` seul est un groupe, `errors` (erreurs) : la bande des hints
 les montre donc.
+
+## Codes et correctifs
+
+Chaque marque de `cesia check` a un code, comme `E0201` pour un nom qui n'existe pas, écrit après ses mots, au bout de la
+ligne et sur la prompt line, comme `cesia check` l'écrit dans un terminal. `cesia explain E0201` en dit plus, et le livre de
+Cesia a une page pour chaque code.
+
+Beaucoup de marques viennent aussi avec un correctif (un fix), un changement du texte qui y répond, comme écrire la ligne
+`use` dont un package a besoin. La prompt line nomme le correctif de la marque sous le curseur après les touches qui le
+font, `C-c c a: Write use std/list` :
+
+| Touches | Commande | Ce qu'elle fait |
+|---|---|---|
+| `C-c c a` | [check.Fix] | fait le correctif de la marque sous le curseur, en une seule étape d'undo, et dit `Fixed: ` puis son titre |
+
+Une marque qui a plusieurs correctifs reçoit le premier qui est sûr (safe), comme `cesia lsp` les préfère, ou à défaut le
+premier. Un correctif n'est fait que sur le texte qui a été vérifié : après une modification, `C-c c a` dit `The text changed
+since its check: the fix waits for the next one.` (le texte a changé depuis sa vérification : le correctif attend la
+prochaine) jusqu'à ce que la pause suivante le vérifie de nouveau. Sans correctif sous le curseur, il dit `No fix here.`
+Depuis un terminal, `cesia check --fix` fait d'un coup les correctifs sûrs de tous les fichiers.
+
+```cesia
+use src/rope
+found = {Line: 2, Column: 4, End: 8, Severity: "error", Message: "Name \"totl\" doesn't exist.", Hint: "Did you mean total?",
+  Code: "E0201", Fixes: [{Title: "Write total", Safe: false, Edits: [{Line: 2, Column: 4, EndLine: 2, End: 8, Text: "total"}]}]}
+text.MarkWords(found) --> "Name \"totl\" doesn't exist. [E0201]"
+text.MarkSaid(found) --> "Name \"totl\" doesn't exist. [E0201]  Did you mean total?  C-c c a: Write total"
+rope.Text(text.Replaced(text.MarkFix(found).Edits, text.Of("total = 1\nx = totl + 1", "a.ce")).Rope) --> "total = 1\nx = total + 1"
+```
 
 ## Les hooks de la vérification
 

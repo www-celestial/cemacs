@@ -54,7 +54,9 @@ what a key can lead to, so no key has to be learnt before the start.
 - Completing a name of std/ after its module, as `io.Print`, writes the `use` it needs at the top, `use std/io`, in the same
   step of undo.
 - Errors in the lines: `cesia check` runs in the background after a pause or a save, its marks move with their lines, and
-  `M-g n` and `M-g p` go from one to the next. A buffer over 1 MB is not checked, and its mode line says so.
+  `M-g n` and `M-g p` go from one to the next. Each mark says its code after its words, as `[E0201]`, which
+  `cesia explain` tells more of, and the prompt line names the fix the mark offers, which `C-c c a` makes in one step of
+  undo. A buffer over 1 MB is not checked, and its mode line says so.
 - Names, from `cesia lsp`: `M-.` goes to a definition and `M-,` back, `M-?` lists every place that reads a name, `C-c c m`
   renames it across the project, `C-c c i` shows its documentation.
 - Running: `C-c c r` runs the file, as the task of `cesia.toml` that names it with its permissions; `C-c c o` opens the

@@ -2,8 +2,8 @@
     count in the mode line. A Cesia buffer that changed is checked once no key came for CheckDelay seconds of the config, and every Cesia buffer after a
     save, since the others read it from the disk; one over CheckLimit() bytes is not, and its mode line says so. The check runs in a process, cesia check
     --json --stdin, from a fiber, so that typing never waits: one at a time, and a result for a text that changed since is dropped, the next pause asking
-    again. M-g n and M-g p, or C-c c n and C-c c p, go to the next and the previous mark, around the end, and say it. src/cemacs.ce adds the hooks of
-    Hooked to the config and these Keys. *)
+    again. M-g n and M-g p, or C-c c n and C-c c p, go to the next and the previous mark, around the end, and say it; each mark says its code, as
+    "E0201", and C-c c a makes the fix it offers. src/cemacs.ce adds the hooks of Hooked to the config and these Keys. *)
 use core/commands
 use core/indent
 use core/text
@@ -47,8 +47,16 @@ defn Running(state)
   end
 end
 
+defn fixesOf(m)
+  (** The fixes of a mark of cesia check --json, {Title, Safe, Edits}, each edit a span that text.Replaced takes, with columns from 0; a Cesia from
+      before the fixes gives none. *)
+  [{Title: f["title"], Safe: f["safe"] == true, Edits: [{Line: e["line"], Column: e["column"] - 1, EndLine: e["endLine"], End: e["endColumn"] - 1,
+    Text: e["text"]} for e in f["edits"]]} for f in dict.GetOr("fixes", [], m)]
+end
+
 defn Marks(out, path)
-  (** The marks of a file in what cesia check --json wrote, one object per line, with columns from 0 as a buffer counts them.
+  (** The marks of a file in what cesia check --json wrote, one object per line, with columns from 0 as a buffer counts them, each with its code, or
+      missing, and its fixes.
 
         value.Len(Marks("{\"file\": \"a.ce\", \"line\": 2, \"column\": 3, \"end\": 7, \"severity\": \"error\", \"message\": \"m\", \"hint\": null}", "a.ce")) --> 1 *)
   found = []
@@ -56,7 +64,8 @@ defn Marks(out, path)
     r = json.Parse(line)
     if result.IsOk(r) and value.IsDict(r.Value) and r.Value["file"] == path
       m = r.Value
-      found = list.Append({Line: m["line"], Column: m["column"] - 1, End: m["end"] - 1, Severity: m["severity"], Message: m["message"], Hint: m["hint"]}, found)
+      found = list.Append({Line: m["line"], Column: m["column"] - 1, End: m["end"] - 1, Severity: m["severity"], Message: m["message"], Hint: m["hint"],
+        Code: dict.GetOr("code", missing, m), Fixes: fixesOf(m)}, found)
     end
   end
   found
@@ -163,9 +172,6 @@ defn Hooked(config)
   c
 end
 
-(** The words of a mark on the prompt line. *)
-said(m) = if value.IsMissing(m.Hint) m.Message else "$(m.Message)  $(m.Hint)" end
-
 defn jump(by, state)
   (** The cursor on the next mark of the buffer after it, by 1, or before it, by -1, around the end, and the mark said. *)
   b = state.Buffers[state.Current]
@@ -183,11 +189,29 @@ defn jump(by, state)
   end
   s = state
   s.Buffers[state.Current] = text.Place(m.Line, m.Column, b)
-  commands.Say(said(m), s)
+  commands.Say(text.MarkSaid(m), s)
 end
 
 NextError(state) = jump(1, state)   (** The cursor on the next mark of the buffer, and its words. *)
 PreviousError(state) = jump(-1, state)   (** The cursor on the previous mark of the buffer, and its words. *)
 
-(** The keys of the check: M-g n and M-g p as in Emacs, and the same in the code group of C-c. *)
-Keys() = {"M-g": "errors", "M-g n": NextError, "M-g p": PreviousError, "C-c c n": NextError, "C-c c p": PreviousError}
+defn Fix(state)
+  (** Makes the fix that the mark at the cursor offers, the one its words on the prompt line name after C-c c a, as one step of undo; the next pause
+      checks the text again. A text changed since its check keeps its marks of other lines, but their fixes may no longer fall where they were made
+      for: it waits for the next check. *)
+  b = state.Buffers[state.Current]
+  here = text.MarksHere(b)
+  fix = if value.Len(here) > 0 text.MarkFix(here[1]) else missing end
+  if value.IsMissing(fix)
+    return commands.Say("No fix here.", state)
+  end
+  if checkedOf(b) != b.Version
+    return commands.Say("The text changed since its check: the fix waits for the next one.", state)
+  end
+  s = state
+  s.Buffers[state.Current] = text.Replaced(fix.Edits, b)
+  commands.Say("Fixed: $(fix.Title).", s)
+end
+
+(** The keys of the check: M-g n and M-g p as in Emacs, and the same in the code group of C-c, with C-c c a, the fix of the mark at the cursor. *)
+Keys() = {"M-g": "errors", "M-g n": NextError, "M-g p": PreviousError, "C-c c n": NextError, "C-c c p": PreviousError, "C-c c a": Fix}
