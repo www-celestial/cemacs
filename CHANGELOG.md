@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (2026-12-03)
+## 0.1.0 (unreleased)
 
 The first release: `git clone --branch v0.1.0 https://github.com/www-celestial/cemacs`. Cemacs needs Cesia 1.3. Versions
 below v1.0.0 are experimental: the keys and the API of your folder may still change with what real use teaches.
