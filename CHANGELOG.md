@@ -8,6 +8,11 @@ below v1.0.0 are experimental: the keys and the API of your folder may still cha
 Cemacs is a text editor for Cesia, written in Cesia, with the keys of Emacs and the colours of Cesia's code. A band shows
 what a key can lead to, so no key has to be learnt before the start.
 
+- Errors show in the lines as you type, each with its code; `C-c c a` makes the fix it offers.
+- `*scratch*` runs Cesia at once, and a file cut by `(* %% Title *)` runs as a notebook.
+- Programs run and stop at their breakpoints inside the window.
+- Your own `user/` folder changes Cemacs, in Cesia.
+
 ### Editing
 
 - The keys of Emacs, and groups of keys under `C-c`, as in Doom Emacs: `C-c f` files, `C-c s` search, `C-c c` code, `C-c t`
