@@ -181,10 +181,56 @@ file would then have two buffers with two texts; and a file that exists there al
 `File changed on disk. Overwrite? (y or n)`, as above. A list, such as the list of buffers, has no file: saving it says
 `A list has no file.`
 
+### Auto-save
+
+The text of a file changed and not saved is written now and then to a file of its own, its *auto-save*, as Emacs's
+`auto-save-mode` does: a crash of Cemacs, or of the machine, then loses only what came after the last pause. It is written
+once no key came for 5 seconds, and never while nothing changed. Emacs writes after 300 keys too; Cemacs writes only in a
+pause, so that no key ever waits for a write. The auto-saves live in a folder of the person's alone,
+`~/.local/share/cemacs/autosave`, or `autosave` in the `cemacs` folder of `$XDG_DATA_HOME` when it is set, each the person's
+alone too, never beside the file, so a folder shared with others never shows them. The `AutosaveFolder` of the config, a
+function that gives a folder, puts them elsewhere: see [Settings](customising.md#settings). A name is the path of the
+file as Emacs makes it in such a folder: each `/` a `!`, each `!` doubled, between two `#`. [autosave.NameOf] makes it:
+
+```cesia
+use src/autosave
+autosave.NameOf("/home/ada/shop/main.ce") --> "#!home!ada!shop!main.ce#"
+autosave.FolderOf(missing, "/home/ada") --> "/home/ada/.local/share/cemacs/autosave"
+```
+
+| When | What happens to the auto-save |
+|---|---|
+| the text changed, then a pause of 5 seconds | written, through a new file renamed over the old one, as a save writes |
+| `C-x C-s` | removed: the file holds the text now |
+| undo back to the text of the file | removed at the next pause |
+| `C-x k`, and `y` to lose the changes | removed, as you chose |
+| `C-x C-c` with changes not saved | kept, so that the next open offers them |
+| a crash, a kill, a power cut | kept: the last one written is whole |
+
+Opening a file whose auto-save is newer than the file says so on the prompt line: `main.ce has auto-save data; M-x
+RecoverThisFile to recover it`. Then `M-x RecoverThisFile` asks `Recover the auto-save of main.ce, from 2026-12-03 14:05? (y
+or n)`; `y` puts its text in the buffer, as one step of undo, so `C-/` takes it back, and the buffer stays not saved until
+`C-x C-s`, which removes the auto-save. Closing the buffer without recovering keeps it, for later; an auto-save older than
+the file says nothing, since a save came after it. The code of auto-save, `src/autosave`, loads at the first tick after a
+file opens, right after its first frame, through `src/autosavehooks`, which looks then: a start with no file reads none of
+it (see [An app that loads at its first use](customising.md#an-app-that-loads-at-its-first-use)).
+
+![main.ce opened after a crash: the prompt line says main.ce has auto-save data; M-x RecoverThisFile to recover it.](images/files-autosave.png)
+
+A write goes to a new file, on the disk before it takes the name of the old one, so a crash in the middle leaves the old
+auto-save or the new one whole, never a part; a crash at that moment can leave the new file, named `.#cemacs-` and
+random letters, which the first auto-save of a later session removes once it is an hour old. Its cost is a write of the
+whole text at each pause, put on the disk before the rename: for `core/commands/commands.ce`, 2,044 lines, 7.4 ms on an
+SSD and 67 ms on a hard disk, medians of 21 writes, while no key comes; a key that comes in the middle of one waits for
+its end. Emacs writes its auto-save in place and doesn't wait for the disk, so a power cut can leave it cut short.
+`cesia run --allow read,write,exec=mktemp bench/autosave.ce FILE FOLDER` measures it on the disk of FOLDER. A path too
+long to be a name, over 255 bytes, keeps its end after a hash of the whole path. Two Cemacs open on the same file write
+the same auto-save, the last one winning, as two Emacs do.
+
 ### What Cemacs doesn't write
 
-Cemacs makes no backup file, as Emacs's `notes.ce~`, no autosave file, and no lock file. Text that isn't saved lives only in
-memory: quitting asks first, but a crash of the editor loses it. Save often.
+Cemacs makes no backup file, as Emacs's `notes.ce~`, and no lock file. A buffer with no file, other than *scratch*, which
+keeps its text by itself, has no auto-save: quitting asks first, but a crash loses it.
 
 ## Buffers
 

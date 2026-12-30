@@ -1,0 +1,14 @@
+(** The writer that tests/autosave-kill.sh kills: it writes two texts in turn to the auto-save at the path it is given, through autosave.Write, until
+    it is killed. *)
+use src/autosave
+use std/result
+use std/sys
+use std/text as str
+
+path = sys.Args[1]
+texts = [str.Repeat(1000000, "a\n"), str.Repeat(1500000, "b\n")]
+k = 0
+while true
+  _ = result.Unwrap(autosave.Write(path, texts[k + 1]))
+  k = 1 - k
+end

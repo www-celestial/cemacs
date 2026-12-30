@@ -80,6 +80,7 @@ Keys() = {
   "C-?": commands.Redo, "C-S-/": commands.Redo,
   "C-g": commands.Cancel,
   "C-s": commands.SearchForward, "C-r": commands.SearchBackward,
+  "C-M-s": commands.SearchRegexpForward, "C-M-r": commands.SearchRegexpBackward,
   "tab": commands.Tab, "S-tab": commands.Tab,
   "enter": commands.NewLine, "S-enter": commands.NewLine, "C-j": commands.NewLine,
   "C-x C-s": commands.Save,
@@ -100,7 +101,7 @@ Keys() = {
   "C-c b": "buffers", "C-c b n": commands.NextBuffer, "C-c b k": commands.CloseBuffer,
   "C-c w": "windows", "C-c w s": commands.SplitBelow, "C-c w v": commands.SplitRight, "C-c w o": commands.NextPane, "C-c w d": commands.ClosePane,
   "C-c w m": commands.OnlyPane,
-  "C-c s": "search", "C-c s s": commands.SearchForward, "C-c s r": commands.SearchBackward,
+  "C-c s": "search", "C-c s s": commands.SearchForward, "C-c s r": commands.SearchBackward, "C-c s x": commands.SearchRegexpForward,
   "C-c c": "code", "C-c c r": commands.Run, "C-c c k": commands.Stop, "C-c c h": commands.ToggleOutput,
   "C-c d": "debug", "C-c d r": commands.DebugRun, "C-c d b": commands.ToggleBreak, "C-c d e": commands.Eval, "C-c d c": commands.Continue, "C-c d n": commands.StepOver,
   "C-c d s": commands.StepInto, "C-c d u": commands.StepOut,
@@ -108,12 +109,13 @@ Keys() = {
 }
 
 (** The keys while a prompt is open. Any other key does nothing, but in a search, which it ends before it does what it does; a prompt has no pairs.
-    C-s and C-r go on with a search, and do nothing in another prompt; M-p and M-n go through the answers given before to the question, and Tab completes
-    the name of a file in Find file and Save as. *)
+    C-s and C-r, C-M-s and C-M-r go on with a search, and do nothing in another prompt; M-r turns a search by words into one by a pattern, or back;
+    M-p and M-n go through the answers given before to the question, and Tab completes the name of a file in Find file and Save as. *)
 PromptKeys() = {
   "enter": commands.PromptAccept, "S-enter": commands.PromptAccept,
   "M-p": commands.PromptHistoryBack, "M-n": commands.PromptHistoryOn, "tab": commands.PromptComplete,
   "C-s": commands.SearchForward, "C-r": commands.SearchBackward,
+  "C-M-s": commands.SearchRegexpForward, "C-M-r": commands.SearchRegexpBackward, "M-r": commands.SearchToggleRegexp,
   "backspace": commands.PromptDeleteBefore, "S-backspace": commands.PromptDeleteBefore,
   "C-y": commands.PromptPaste,
   "C-g": commands.PromptCancel

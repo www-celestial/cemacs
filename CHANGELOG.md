@@ -15,6 +15,18 @@
 - `M-x` lists every command by its name, those of the keys and those of the config's `Commands`, which have none, each
   with its keys and the first line of its documentation; typing filters the names by fzy's score, Enter runs the one under
   the cursor in the buffer it came from, and the commands it ran come first the next time.
+- A search by a pattern of `std/regex`, `C-M-s` and `C-M-r` as Emacs's `isearch-forward-regexp`, or `C-c s x`; `M-r` turns a
+  search by words into one by a pattern and back. `^` and `$` hold at each line, case folds while the pattern has no capital,
+  a pattern not finished yet says why after it, as `[a parenthesis isn't closed]`, and backward the match that starts last
+  before the cursor is found, as Vim's `?` finds it. The text of the rope is searched where it is, with no copy.
+- Auto-save, as Emacs's `auto-save-mode`: the text of a file changed is written after 5 seconds with no key, never
+  between two keys, to `#!path!of!file#` in a folder of the person's alone, through a new file renamed over the old, so that a crash
+  or a power cut loses only the last seconds; a save, an undo back to the file's text and a close whose changes are lost
+  remove it. Opening a file with a newer auto-save says so, and `M-x RecoverThisFile` takes it back in one step of undo.
+- `M-%` and `C-M-%`, Emacs's `query-replace` and `query-replace-regexp`, or `C-c s q` and `C-c s Q`: from the cursor, or in
+  the selection, each place is shown and `y`, `n`, `!`, `.`, `,`, `^`, `u`, `U`, `q` or `?` says what to do; the new text
+  takes the case of what it replaces, as in Emacs, `$1` names a group of the pattern, each replace is a step of undo and `!`
+  one step of all, made as one edit of the rope.
 
 ### Speed
 
@@ -36,6 +48,18 @@
 ### The book
 
 - The chapter First steps shows the start screen in both themes, in English and in French, with words for those who can't see it.
+
+### Cesia in the editor
+
+- Tab offers the names of the packages, ranked: the names the file has (its imports, its own package), the words of the
+  buffers, the names of the packages it uses, then of the project's other packages, `deps/` and std/, then the keywords;
+  each name of a package comes with its package and the first line of its documentation. Taking one imports it, as
+  Cesia's `use PATH {Name}`: into the braces of its use, in their order, or a use written for it, in one step of undo; a
+  name the file has already from another package comes as `ReportTable`, imported with `as`. The index is made in the
+  background, at the first pause, by `tools/index.ce`, its part of std/ and `deps/` kept in `~/.cache/cemacs` under a
+  fingerprint of Cesia and `cesia.lock`, and a file of the project saved is read again alone; without the index Tab
+  costs what it cost before, and with it, offering up to twice as many words, from 0.13 ms less to 0.05 ms more.
+  `C-c c u` takes out of the braces the imports that `cesia check` says are never read.
 
 ### Changing Cemacs
 

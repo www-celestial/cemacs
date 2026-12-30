@@ -6,8 +6,9 @@
     A shot is {Name, Size, Files, Open, Steps}: Size the window, [width, height] in pixels; Files a list of {Path, Text}, paths in the folder of the shot;
     Open the paths that open, in order, the last one shown, "." the folder itself. It may have a Theme, "light" or "dark", "light" when left out; a Crop,
     [x, y, width, height] in pixels, the whole window when left out; a Setup, what is done in the folder before anything opens, in order, each a list of a
-    program and its words, as ["git", "init"], or a file to write, {Path, Text}; a Folder, the name of its folder, "shop" when left out; and a Dashboard,
-    which shows the start screen of src/dashboard over what opened: {Recent, Projects, Took}, see startScreen.
+    program and its words, as ["git", "init"], or a file to write, {Path, Text}; Autosaves, a list of {Path, Text}, each the auto-save of a file of the
+    shot, newer than it, as a crash leaves one; a Folder, the name of its folder, "shop" when left out; and a Dashboard, which shows the start screen of
+    src/dashboard over what opened: {Recent, Projects, Took}, see startScreen.
 
     A step is {Keys: "C-c e a"}, chords with a space between them as the keyboard sends them: a key with Ctrl (C-) or Alt (M-), Shift (S-) as "S-tab", a
     named key (enter, tab, space, escape, backspace, delete, home, end, pageup, pagedown, up, down, left, right, f1 to f12), or a key that types, with its
@@ -24,6 +25,7 @@
 use core/commands
 use core/text
 use core/view
+use src/autosave
 use src/buffers
 use src/check
 use src/dashboard
@@ -31,9 +33,11 @@ use src/emacs
 use src/folders
 use src/help
 use src/ide
+use src/imports
 use src/notebook
 use src/output
 use src/project
+use src/replace
 use src/scratch
 use src/sdl
 use src/ui
@@ -49,12 +53,12 @@ use std/value
 
 (* The keys and the config as src/cemacs.ce makes them, without the Changed of user/config: that file opens the window when it loads, so this makes the same
    merge, and a shot shows Cemacs as it comes, whatever the person changed. *)
-keysOfApps() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()),
-  check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), help.Keys()), dashboard.Keys())
+keysOfApps() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), replace.Keys()), buffers.Keys()), folders.Keys()),
+  project.Keys()), check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), help.Keys()), dashboard.Keys()), imports.Keys())
 
 defn configOf(theme, size)
   (** The config of Cemacs as it comes, with the theme and the size of the window of a shot. *)
-  made = dashboard.Hooked(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(keysOfApps)))))))
+  made = dashboard.Hooked(autosave.Hooked(scratch.Hooked(imports.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(keysOfApps)))))))))
   keys = made.Keys
   made.Keys = () -> help.WithHelp(keys())
   made.Theme = () -> theme
@@ -326,9 +330,9 @@ defn Take(shot, home, out)
       folder of its files is made by mktemp and taken away after, with all that the shot wrote in it; a step that fails stops the program and leaves it,
       for a look. *)
   theme = if dict.GetOr("Theme", "light", shot) == "dark" ui.Dark else ui.Light end
-  config = () -> configOf(theme, shot.Size)
-  made = config()
   temp = str.Trim(sys.Run("mktemp", ["-d"])?.Out)
+  config = () -> dict.Put("AutosaveFolder", () -> "$temp/data/cemacs/autosave", configOf(theme, shot.Size))
+  made = config()
   folder = "$temp/$(dict.GetOr("Folder", "shop", shot))"
   sys.Mkdir(folder)?
   taken = shotIn(shot, home, out, folder, "$temp/data/cemacs/scratch.ce", config, made, theme)
@@ -353,6 +357,10 @@ defn shotIn(shot, home, out, folder, kept, config, made, theme)
       own, which the Start of the config would read. *)
   written(folder, dict.GetOr("Files", [], shot))?
   setUp(folder, dict.GetOr("Setup", [], shot))?
+  for a in dict.GetOr("Autosaves", [], shot)
+    sys.SetModified("$folder/$(a.Path)", sys.Now() - 60.0)?
+    autosave.Write("$(made.AutosaveFolder())/$(autosave.NameOf("$folder/$(a.Path)"))", a.Text)?
+  end
   window = opened(home, shot.Size, made.FontSize())?
   measured = sdl.Measure(window)
   look = ui.Look(theme, measured.Width, measured.Height)

@@ -82,6 +82,8 @@ template at its next start. [Troubleshooting](troubleshooting.md#at-start) lists
 | `src/emacs/` | the keys of Emacs and the settings |
 | `src/buffers/`, `src/folders/`, `src/project/`, `src/check/`, `src/output/`, `src/help/` | the apps: the list of buffers, the folder manager, the files of a project, the check, the output as a list, the `?` lists |
 | `src/scratch/`, `src/dashboard/`, `src/start/` | `*scratch*`, the start screen with the recent files and projects, and what a start reads of it: its keys and hooks, which load `src/dashboard` at its first use |
+| `src/imports/`, `src/tab/` | the names that Tab offers by package, with their imports, and what a start reads of it: its key and the hooks of its index, which load `src/imports` at the first pause in a file of Cesia |
+| `src/replace/`, `src/replacekeys/`, `src/autosave/`, `src/autosavehooks/` | query-replace and auto-save, and what a start reads of them: the keys of query-replace, which load `src/replace` when one comes, and the hooks of auto-save, which load `src/autosave` at the first tick after a file opens |
 | `src/rope/`, `src/history/`, `src/sdl/`, `src/ui/` | the rope, the undo history, the window through SDL3, the theme and the rectangles |
 | `src/cemacs.ce` | the program: it merges the keys of every app, makes the config, gives it to your `Changed`, and opens the window |
 | `tools/user-template/` | the template that `user/` is made from |
@@ -90,6 +92,7 @@ template at its next start. [Troubleshooting](troubleshooting.md#at-start) lists
 Here is `src/cemacs.ce`, its comments left out:
 
 ```cesia norun
+use src/autosavehooks
 use src/buffers
 use src/check
 use src/emacs
@@ -100,17 +103,19 @@ use src/ide
 use src/notebook
 use src/output
 use src/project
+use src/replacekeys
 use src/scratch
 use src/start
+use src/tab
 use user/config as user
 use std/dict
 use std/io
 
-Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()),
-  check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), help.Keys()), start.Keys())
+Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), replacekeys.Keys()), buffers.Keys()), folders.Keys()),
+  project.Keys()), check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), help.Keys()), start.Keys()), tab.Keys())
 
 defn Config()
-  c = user.Changed(start.Hooked(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))
+  c = user.Changed(start.Hooked(autosavehooks.Hooked(scratch.Hooked(tab.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))))
   keys = c.Keys
   c.Keys = () -> help.WithHelp(keys())
   c
@@ -122,8 +127,10 @@ io.Print(editor.Start(Config))
 [dict.Merge] gives the keys of its second argument the last word, so for a key in two apps, the later one wins.
 `use user/config as user` loads your config, as the package named `user` here, and `Config` gives its `Changed` the config
 of Cemacs: the keys of the apps, the settings and keys of [src/emacs] and the hooks of [check.Hooked], [folders.Hooked],
-[notebook.Hooked], [ide.Hooked], [scratch.Hooked] and [start.Hooked], each over the one before. The start screen's keys and hooks
-name its package, which loads at its first use, so that a start with a file doesn't read its 700 lines: see
+[notebook.Hooked], [ide.Hooked], [tab.Hooked], [scratch.Hooked], [autosavehooks.Hooked] and [start.Hooked], each over the
+one before. Four apps are there by a small package that names the large one, which loads at its first use: `src/tab` for
+the index of names of `src/imports`, `src/replacekeys` for query-replace, `src/autosavehooks` for auto-save and
+`src/start` for the start screen, so that a start with a file doesn't read the 700 lines of the start screen: see
 [An app that loads at its first use](#an-app-that-loads-at-its-first-use). After your `Changed`,
 [help.WithHelp] adds `?` after every prefix key of the keys it gave, yours too, which lists the keys that follow it.
 
@@ -160,6 +167,7 @@ emacs.StartShows() --> "start"
 | [emacs.Window] | pixels, `{Width, Height}` | the size of the window when it opens, which you can change after | once, when the window opens |
 | [emacs.Start] | a function from a state to a state | what the editor does at its start, after it opened the files it was given: nothing | once, after the files opened |
 | [emacs.StartShows] | a text | what a start with no file shows: `"start"`, the [start screen](first-steps.md#the-start-screen); `"scratch"`, `*scratch*`, as Cemacs started before the start screen; `"empty"`, an empty buffer, `*scratch*` waiting in the list of buffers; any other word is `"start"` | once, at the start |
+| `AutosaveFolder` | a path | the folder of the auto-saves, not a function of `src/emacs`: when the config has none, `autosave` in the folder of the person's data, as [autosave.FolderOf] finds it; see [Auto-save](files.md#auto-save) | at each auto-save and each first look at a file |
 
 ![Cemacs on main.ce in the light theme, ui.Light: black code on white, the keywords in blue, the texts in green, the numbers in blue, with the output of a run.](images/customising-light.png)
 

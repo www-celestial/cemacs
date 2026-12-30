@@ -26,6 +26,11 @@ commit(who, mail, words) = ["git", "-c", "user.name=$who", "-c", "user.email=$ma
 history = [["git", "init", "-q", "-b", "main"], {Path: "main.ce", Text: main1}, ["git", "add", "."], commit("Ada Lovelace", "ada@example.com", "A shop and its total"),
   {Path: "main.ce", Text: mainCode}, ["git", "add", "."], commit("Grace Hopper", "grace@example.com", "Prices with their tax"), {Path: "main.ce", Text: main3},
   {Path: "src/shop/shop.ce", Text: shopCode2}, ["git", "add", "src/shop/shop.ce"], {Path: "notes.md", Text: "# Notes\n\nA discount for the shop.\n"}]
+(* A project with two packages of components, for the names of the packages that Tab offers and imports. *)
+webCode = "(** Components of a page. *)\n\nTable(rows) = rows   (** A table of rows under a header, with a scroll bar. *)\n\nText(words) = words   (** A line of text. *)\n\nStack(items) = items   (** Items one above the other. *)\n"
+reportCode = "(** The parts of a report, for print. *)\n\nTable(rows) = rows   (** A table of a report, with its totals. *)\n"
+pageCode = "use src/web {Stack, Text}\n\ndefn Page(rows)\n  (** The page of the invoices. *)\n  Stack([Text(\"Invoices\"), \n  ])\nend\n"
+importsProject = [{Path: "cesia.toml", Text: toml}, {Path: "src/web/web.ce", Text: webCode}, {Path: "src/report/report.ce", Text: reportCode}, {Path: "src/app/page.ce", Text: pageCode}]
 project = [{Path: "cesia.toml", Text: toml}, {Path: "src/shop/shop.ce", Text: shopCode}, {Path: "src/shop/shop.test.ce", Text: shopTest}, {Path: "main.ce", Text: mainCode}]
 
 defn Book()
@@ -65,6 +70,7 @@ defn Book()
     {Name: "cells-animation", Size: [660, 760], Files: [{Path: "wave.ce", Text: waveCells}], Open: ["wave.ce"],
       Steps: [{Keys: "C-c e a"}, {Keys: "M-> C-p C-c e f"}, {Keys: "right right right right right right right right right right right"}]},
     {Name: "editing-completion", Size: [660, 260], Files: [{Path: "words.ce", Text: "Hello = 1\nHelp = 2\n"}], Open: ["words.ce"], Steps: [{Keys: "M->"}, {Keys: "H e l tab", Settle: false}]},
+    {Name: "editing-imports", Size: [660, 300], Files: importsProject, Open: ["src/app/page.ce"], Steps: [{Wait: 1}, {Keys: "M-< C-n C-n C-n C-n C-e"}, {Keys: "T a tab", Settle: false}]},
     {Name: "editing-selection", Size: [660, 260], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-n C-n C-n C-n C-space C-n C-n C-e"}]},
     {Name: "search-project", Size: [660, 300], Files: project, Setup: history, Open: ["main.ce"], Steps: [{Keys: "C-s"}, {Type: "WithTax"}, {Keys: "enter"}, {Keys: "C-c s p"}, {Keys: "enter"}]},
     {Name: "files-folder", Size: [660, 300], Files: project, Setup: history, Open: ["main.ce"], Steps: [{Keys: "C-x d"}, {Type: "nnnm"}]},
@@ -82,7 +88,12 @@ defn Book()
     {Name: "names-documentation", Size: [660, 360], Files: project, Setup: history, Open: ["main.ce"], Steps: [{Keys: "C-s"}, {Type: "Total("}, {Keys: "enter M-b C-c c i"}]},
     {Name: "customising-light", Size: [660, 360], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-c c r", Until: "ended, code 0"}]},
     {Name: "customising-dark", Size: [660, 360], Theme: "dark", Files: project, Open: ["main.ce"], Steps: [{Keys: "C-c c r", Until: "ended, code 0"}]},
-    {Name: "search-isearch", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-s"}, {Type: "price"}]}]
+    {Name: "search-isearch", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-s"}, {Type: "price"}]},
+    {Name: "files-autosave", Size: [660, 300], Files: project, Autosaves: [{Path: "main.ce", Text: "$mainCode\nio.Print(\"Saved by the auto-save\")\n"}], Open: ["main.ce"],
+      Steps: []},
+    {Name: "search-regexp", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-M-s"}, {Type: "\\d{3,}"}]},
+    {Name: "search-replace", Size: [660, 300], Files: project, Open: ["main.ce"],
+      Steps: [{Keys: "M-%"}, {Type: "prices"}, {Keys: "enter"}, {Type: "costs"}, {Keys: "enter"}]}]
 end
 
 (* The files of the book of Cesia that its shots open, each as the chapter shows it. *)

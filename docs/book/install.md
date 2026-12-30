@@ -23,12 +23,12 @@ The `cesia` line of Cemacs's `cesia.toml` names the oldest Cesia it needs:
 ```toml
 [project]
 name = "cemacs"
-cesia = "1.3"
+cesia = "1.4"
 src = ["core", "src", "user"]
 native = ["SDL3", "SDL3_ttf"]
 ```
 
-An older Cesia stops at once, with `This project needs Cesia 1.3 or later, and this is ...: run cesia upgrade.` `cesia
+An older Cesia stops at once, with `This project needs Cesia 1.4 or later, and this is ...: run cesia upgrade.` `cesia
 version` tells which one you have.
 
 ## SDL3 and SDL3_ttf

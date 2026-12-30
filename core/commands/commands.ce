@@ -8,6 +8,7 @@ use core/files
 use core/indent
 use core/keys
 use core/lists
+use core/offer
 use core/panes
 use core/run
 use core/text
@@ -16,6 +17,7 @@ use std/text as str
 use std/dict
 use std/list
 use std/math
+use std/regex
 use std/result
 use std/sys
 use std/value
@@ -269,6 +271,13 @@ Ask(label, answer, done, state, named = false) = ask(label, answer, done, state,
 
 Confirm(label, done, state) = confirm(label, done, state)   (** A prompt for an app that takes y or n: done gets "y" or "n" and the state. *)
 
+(** A prompt for an app that takes one of choices, each the text of one key, as "y", " " or "!": done gets it and the state without the prompt, as for
+    Confirm. named gives a choice to keys that type nothing, as {"enter": "q", "backspace": "n"}; other, the state after any other text, which changes
+    nothing when left out; leave, the state without the prompt when another key with Ctrl or Alt comes, which then does what it does, as it ends a search
+    and Emacs's query-replace; C-g leaves too, and says Quit. *)
+Choose(label, choices, done, state, named = {}, other = missing, leave = missing) = prompted({Label: label, Answer: "", Done: done, Choice: true, Choices: choices,
+  Named: named, Other: other, Leave: leave}, state)
+
 defn accept(state)
   (** The state after the answer of the prompt is accepted, kept in the history of the answers to its question. *)
   p = state.Prompt
@@ -419,25 +428,35 @@ end
 PromptPaste(state) = inPrompt((p, s) -> if p.Choice s else promptText(str.Join("", list.Take(1, str.Lines(clipped(s)))), s) end, state)
 
 (** Closes the prompt with no answer; in a search, see searchCancel. *)
-PromptCancel(state) = inPrompt((p, s) -> if value.IsMissing(searchOf(s)) say("Quit", closed(s)) else searchCancel(s) end, state)
+PromptCancel(state) = inPrompt((p, s) -> if value.IsSome(searchOf(s)) searchCancel(s) else say("Quit", left(p, closed(s))) end, state)
+
+left(p, state) = if value.IsSome(dict.GetOr("Leave", missing, p)) p.Leave(state) else state end   (** The state after a prompt of choices was left. *)
 
 defn promptChord(chord, bindings, state)
-  (** A chord while a prompt is open: it runs what bindings give it, and any other chord does nothing, but in a search, which it ends at its place
-      before it does what it does, as in Emacs. *)
+  (** A chord while a prompt is open: in a prompt of choices, the choice its keys give that chord; else what bindings give it; any other chord does
+      nothing, but in a search, which it ends at its place before it does what it does, as in Emacs, and in a prompt of choices that can be left. *)
+  p = state.Prompt
+  named = dict.GetOr("Named", {}, p)
+  if p.Choice and dict.Has(chord, named)
+    return p.Done(named[chord], closed(state))
+  end
   match keys.Lookup("", chord, bindings)
     {Command: f} -> ran(f, state)
-    else -> if value.IsMissing(searchOf(state)) state else routed(chord, accept(state)) end
+    else -> if value.IsSome(searchOf(state)) routed(chord, accept(state)) else if value.IsSome(dict.GetOr("Leave", missing, p)) routed(chord, left(p, closed(state))) else state end
   end
 end
 
 defn promptText(words, state)
-  (** Text while a prompt is open: it goes to the answer, and a search looks for it. A prompt of y or n takes one of the two and ends. *)
+  (** Text while a prompt is open: it goes to the answer, and a search looks for it. A prompt of y or n takes one of the two and ends, and a prompt of
+      choices one of its own, as it is or in lower case. *)
   p = state.Prompt
   if not value.IsMissing(searchOf(state))
     grown(words, state)
   else if p.Choice
-    answer = str.Lower(words)
-    if answer == "y" or answer == "n" p.Done(answer, closed(state)) else state end
+    choices = dict.GetOr("Choices", ["y", "n"], p)
+    answer = if words in choices words else str.Lower(words) end
+    other = dict.GetOr("Other", missing, p)
+    if answer in choices p.Done(answer, closed(state)) else if value.IsSome(other) other(words, state) else state end
   else
     withAnswer("$(p.Answer)$words", state)
   end
@@ -456,25 +475,29 @@ defn searchOf(state)
   end
 end
 
-defn lastSearch(state)
-  (** The words of the last search, which C-s or C-r looks for again on an empty search, or "". A state from before this field has none. *)
-  match state
-    {LastSearch: words} -> words
-    else -> ""
-  end
+defn lastSearch(state, regexp = false)
+  (** The words of the last search, which C-s or C-r looks for again on an empty search, or with regexp the pattern of the last search by a
+      pattern, which C-M-s or C-M-r look for again, as Emacs keeps the two apart; or "". A state from before these fields has none. *)
+  dict.GetOr(if regexp "LastRegexp" else "LastSearch" end, "", state)
 end
 
-defn SearchLabel(search)
-  (** What the prompt line says before the words of a search, as Emacs says it.
+regexpOf(search) = dict.GetOr("Regexp", false, search)   (** Is a search one by a pattern? A search from before this field is one by words. *)
 
-        SearchLabel({Forward: false, Failing: true, Wrapped: false}) --> "Failing I-search backward: " *)
+defn SearchLabel(search)
+  (** What the prompt line says before the words of a search, as Emacs says it, regexp for a search by a pattern.
+
+        SearchLabel({Forward: false, Failing: true, Wrapped: false}) --> "Failing I-search backward: "
+        SearchLabel({Forward: true, Failing: false, Wrapped: true, Regexp: true}) --> "Wrapped regexp I-search: " *)
   way = if search.Forward "" else " backward" end
+  kind = if regexpOf(search) "regexp I-search" else "I-search" end
   if search.Failing and search.Wrapped
-    "Failing wrapped I-search$way: "
+    "Failing wrapped $kind$way: "
   else if search.Failing
-    "Failing I-search$way: "
+    "Failing $kind$way: "
   else if search.Wrapped
-    "Wrapped I-search$way: "
+    "Wrapped $kind$way: "
+  else if regexpOf(search)
+    "Regexp I-search$way: "
   else
     "I-search$way: "
   end
@@ -486,11 +509,38 @@ end
       Folds("Cesia") --> false *)
 Folds(words) = str.Lower(words) == words
 
+(** Does a search by a pattern ignore case? As Emacs's search-upper-case: when the pattern holds no capital but those after a backslash, as in \W or \S,
+    which name a class.
+
+      FoldsPattern("\\W+cesia") --> true
+      FoldsPattern("\\\\Cesia") --> false *)
+FoldsPattern(words) = Folds(regex.Replace("\\\\.", "", words))
+
+(** The pattern of std/regex that a search by a pattern looks for: ^ and $ at each line, as in a buffer of Emacs, and its case folded, see FoldsPattern.
+
+      PatternOf("t.o") --> "(?m)(?i)t.o"
+      PatternOf("T.o") --> "(?m)T.o" *)
+PatternOf(words) = "(?m)$(if FoldsPattern(words) "(?i)" else "" end)$words"
+
+defn PatternError(words)
+  (** Why the pattern of a search can't be read yet, as "a parenthesis isn't closed" while "(a" waits for its ")", or missing for one that can. *)
+  bad = regex.Error(PatternOf(words))
+  if value.IsMissing(bad)
+    return missing
+  end
+  why = if str.StartsWith("Bad pattern: ", bad) str.Join("", list.Skip(13, str.Chars(bad))) else bad end
+  if str.EndsWith(".", why) str.Join("", list.Take(value.Len(why) - 1, str.Chars(why))) else why end
+end
+
 defn withSearch(search, state)
-  (** The state with this search in its prompt, and the label that says it. *)
+  (** The state with this search in its prompt, the label that says it, after the words why a pattern can't be read yet, and the end that keeps its
+      words or its pattern for the next search of its kind. *)
   s = state
   s.Prompt.Search = search
   s.Prompt.Label = SearchLabel(search)
+  why = dict.GetOr("Error", missing, search)
+  s.Prompt.Hint = if value.IsMissing(why) "" else "[$why]" end
+  s.Prompt.Done = if regexpOf(search) patternSearchEnded else searchEnded end
   s
 end
 
@@ -515,8 +565,11 @@ end
 
 defn looked(from, state)
   (** The search after looking for its words from a byte, forward from it, or backward before it: the place found is shown, or the search fails and the
-      last place found stays. *)
+      last place found stays. A search by a pattern: see patternLooked. *)
   search = searchOf(state)
+  if regexpOf(search)
+    return patternLooked(from, state)
+  end
   words = state.Prompt.Answer
   fold = Folds(words)
   r = current(state).Rope
@@ -531,11 +584,41 @@ defn looked(from, state)
   withSearch(next, shownFound(next.Found, search.Forward, state))
 end
 
+defn patternLooked(from, state)
+  (** looked for a search by a pattern: the match that starts at the byte from or after it, forward, or the one that starts last before it, backward,
+      as Vim's ? finds it, is shown; a pattern that can't be read yet, as "(a", says why after it, and the place found stays until it can. An empty
+      pattern looks for nothing. The text read is the rope's own when it views one, as a file just opened does, else the text joined once for the whole
+      search, which none of its keys changes. *)
+  search = searchOf(state)
+  words = state.Prompt.Answer
+  next = search
+  next.Error = if words == "" missing else PatternError(words) end
+  if words == "" or value.IsSome(next.Error)
+    next.Failing = false
+    return withSearch(next, state)
+  end
+  b = current(state)
+  if dict.GetOr("TextOf", -1, next) != b.Version
+    next.Text = rope.Text(b.Rope)
+    next.TextOf = b.Version
+  end
+  pattern = PatternOf(words)
+  m = if search.Forward regex.ByteFind(pattern, from + 1, next.Text) else regex.ByteFindBefore(pattern, from + 1, next.Text) end
+  if value.IsMissing(m)
+    next.Failing = true
+    return withSearch(next, state)
+  end
+  next.Failing = false
+  next.Found = {Start: m.Start - 1, End: m.Stop}
+  withSearch(next, shownFound(next.Found, search.Forward, state))
+end
+
 defn stepped(state)
   (** The state with the search as it is now kept among its steps, for Backspace. *)
   search = searchOf(state)
   b = current(state)
-  step = {Answer: state.Prompt.Answer, Forward: search.Forward, Found: search.Found, Failing: search.Failing, Wrapped: search.Wrapped, Cursor: b.Cursor, Mark: b.Mark, Origin: b.Origin}
+  step = {Answer: state.Prompt.Answer, Forward: search.Forward, Found: search.Found, Failing: search.Failing, Wrapped: search.Wrapped, Cursor: b.Cursor, Mark: b.Mark, Origin: b.Origin,
+    Regexp: regexpOf(search), Error: dict.GetOr("Error", missing, search)}
   next = search
   next.Steps = list.Append(step, search.Steps)
   withSearch(next, state)
@@ -544,18 +627,23 @@ end
 defn grown(words, state)
   (** The search after words typed into it, or pasted: they are added to its words, which are looked for again from the place found, so that the
       place stays while it still matches, or else from the cursor. *)
-  s = withAnswer("$(state.Prompt.Answer)$words", stepped(state))
-  search = searchOf(s)
-  m = str.ByteLength(s.Prompt.Answer)
-  from = if not value.IsMissing(search.Found) (if search.Forward search.Found.Start else search.Found.Start + 1 end) else if search.Forward cursorByte(s) else cursorByte(s) - m + 1 end
-  looked(from, s)
+  lookedAgain(withAnswer("$(state.Prompt.Answer)$words", stepped(state)))
+end
+
+defn lookedAgain(state)
+  (** The search looked for again from the place found, so that the place stays while it still matches, or else from the cursor: backward, words that
+      end at it at the latest, a pattern that starts before it. *)
+  search = searchOf(state)
+  m = if regexpOf(search) 0 else str.ByteLength(state.Prompt.Answer) - 1 end
+  from = if not value.IsMissing(search.Found) (if search.Forward search.Found.Start else search.Found.Start + 1 end) else if search.Forward cursorByte(state) else cursorByte(state) - m end
+  looked(from, state)
 end
 
 defn again(forward, state)
   (** C-s or C-r in a search: the next place that way, or round the end once the search failed that way; on empty words, the words of the last search. *)
   search = searchOf(state)
   if state.Prompt.Answer == ""
-    words = lastSearch(state)
+    words = lastSearch(state, regexp = regexpOf(search))
     if words == ""
       return state
     end
@@ -571,19 +659,23 @@ defn again(forward, state)
     next.Wrapped = true
     from = if forward 0 else rope.Size(current(s).Rope) + 1 end
   else if value.IsMissing(search.Found)
-    from = if forward cursorByte(s) else cursorByte(s) - str.ByteLength(s.Prompt.Answer) + 1 end
+    from = if forward or regexpOf(search) cursorByte(s) else cursorByte(s) - str.ByteLength(s.Prompt.Answer) + 1 end
+  else if forward and search.Found.End == search.Found.Start
+    (* An empty match, as of a*, is passed by a character, or the next C-s would find it again. *)
+    from = search.Found.End + 1
   else
     from = if forward search.Found.End else search.Found.Start end
   end
   looked(from, withSearch(next, s))
 end
 
-defn searched(forward, state)
-  (** C-s and C-r: a search from the cursor, or in a search the next place. In another prompt, nothing. *)
+defn searched(forward, state, regexp = false)
+  (** C-s and C-r, or with regexp C-M-s and C-M-r: a search from the cursor, or in a search the next place, whatever its kind. In another prompt,
+      nothing. *)
   if value.IsMissing(state.Prompt)
     b = current(state)
     from = {Cursor: b.Cursor, Mark: b.Mark, Origin: b.Origin, Top: b.Top, Skip: view.SkipOf(b, view.Under(b)), Left: b.Left}
-    search = {Forward: forward, From: from, Found: missing, Failing: false, Wrapped: false, Steps: []}
+    search = {Forward: forward, From: from, Found: missing, Failing: false, Wrapped: false, Steps: [], Regexp: regexp, Error: missing}
     withSearch(search, prompted({Label: "", Answer: "", Done: searchEnded, Choice: false, Search: search}, state))
   else if value.IsMissing(searchOf(state))
     state
@@ -600,12 +692,44 @@ SearchForward(state) = searched(true, state)
 (** C-r: as C-s, backward. *)
 SearchBackward(state) = searched(false, state)
 
+(** C-M-s: as C-s, a search by a pattern of std/regex, as Emacs's isearch-forward-regexp: ^ and $ at each line, the case folded while the pattern holds no
+    capital, see FoldsPattern. A pattern that can't be read yet, as "(a" before its ")", says why after it, and the place found stays until it can.
+    C-M-s and C-M-r with no pattern look for the pattern of the last search by one. *)
+SearchRegexpForward(state) = searched(true, state, regexp = true)
+
+(** C-M-r: as C-M-s, backward: the match that starts last before the cursor, whole, as Vim's ? finds it. *)
+SearchRegexpBackward(state) = searched(false, state, regexp = true)
+
+defn SearchToggleRegexp(state)
+  (** M-r in a search: a search by its words becomes one by a pattern, or back, and looks again from where it is, as in Emacs; Backspace takes the change
+      back. In another prompt, nothing. *)
+  search = searchOf(state)
+  if value.IsMissing(search)
+    return state
+  end
+  s = stepped(state)
+  next = searchOf(s)
+  next.Regexp = not regexpOf(search)
+  next.Error = missing
+  next.Failing = false
+  lookedAgain(withSearch(next, s))
+end
+
 defn searchEnded(answer, state)
   (** The state after a search ended at its place: the selection that showed it goes, the cursor stays, and the words are kept for the next search. *)
   b = current(state)
   s = if b.Origin == "search" put(unmarked(b), state) else state end
   if answer != ""
     s.LastSearch = answer
+  end
+  s
+end
+
+defn patternSearchEnded(answer, state)
+  (** searchEnded for a search by a pattern: its pattern is kept for the next one, apart from the words of the searches by words. *)
+  s = searchEnded("", state)
+  if answer != ""
+    s.LastRegexp = answer
   end
   s
 end
@@ -624,6 +748,8 @@ defn searchBack(state)
   next.Found = step.Found
   next.Failing = step.Failing
   next.Wrapped = step.Wrapped
+  next.Regexp = dict.GetOr("Regexp", false, step)
+  next.Error = dict.GetOr("Error", missing, step)
   b = current(state)
   b.Cursor = step.Cursor
   b.Mark = step.Mark
@@ -1134,39 +1260,74 @@ defn withNames(state)
   s
 end
 
-defn wordsFor(prefix, state)
-  (** The words that complete prefix in the current buffer, by complete.Words, the names of Cesia read; with the case of the letters set aside when
-      prefix holds no capital, as a search does: see Folds. *)
-  others = [state.Buffers[k] for k in 1..value.Len(state.Buffers) if k != state.Current and not lists.IsList(state.Buffers[k])]
-  complete.Words(prefix, Folds(prefix), current(state), others, state.Names)
+defn indexOf(state)
+  (** The index of the names of the packages that src/imports made for the session, or missing: a state from before this field has none. *)
+  match state
+    {Index: index} -> index
+    else -> missing
+  end
 end
 
-defn listed(prefix, words, state)
-  (** The state with the list of completions of prefix open under the cursor, its first word chosen. *)
-  b = current(state)
+defn wordsFor(prefix, state)
+  (** The words that complete prefix in the current buffer and where each comes from, {Words, From}: with the index of the names of the packages, by
+      offer.Offered, the names the file has first, each with its package; before it is made, by complete.Words, the words of the buffers and the names of
+      Cesia read, from no package, as Tab gave them before the index, and nothing of core/offer loads; with the case of the letters set aside when prefix
+      holds no capital, as a search does: see Folds. *)
+  others = [state.Buffers[k] for k in 1..value.Len(state.Buffers) if k != state.Current and not lists.IsList(state.Buffers[k])]
+  index = indexOf(state)
+  if value.IsMissing(index)
+    words = complete.Words(prefix, Folds(prefix), current(state), others, state.Names)
+    return {Words: words, From: [missing for w in words], Top: missing}
+  end
+  offer.Offered(prefix, Folds(prefix), current(state), others, complete.Keywords(), index, top = topOf(state))
+end
+
+defn topOf(state)
+  (** The top of the current buffer that the last completion read, its uses, or missing: kept by kept for the next one, see offer.TopKept. *)
+  match state
+    {UsesTop: top} -> if value.IsSome(top) and top.Path == current(state).Path top.Top else missing end
+    else -> missing
+  end
+end
+
+defn kept(offered, state)
+  (** The state with the top of the current buffer that a completion read, for the next one. *)
   s = state
-  s.Completion = {Buffer: s.Current, Version: b.Version, At: b.Cursor, Prefix: prefix, Words: words, Picked: 1}
+  s.UsesTop = if value.IsMissing(offered.Top) missing else {Path: current(state).Path, Top: offered.Top} end
   s
 end
 
+defn listed(prefix, offered, state)
+  (** The state with the list of completions of prefix open under the cursor, its first word chosen. *)
+  b = current(state)
+  s = kept(offered, state)
+  s.Completion = {Buffer: s.Current, Version: b.Version, At: b.Cursor, Prefix: prefix, Words: offered.Words, From: offered.From, Picked: 1}
+  s
+end
+
+(** The buffer after a completion, with what its word needs: the import of a name of the index, by offer.WithImport, or for a word of no package, from,
+    missing, the use of a name of std/ after its module and a dot, by complete.WithUse, which loads nothing more. *)
+imported(from, b) = if value.IsMissing(from) complete.WithUse(b) else offer.WithImport(from, b) end
+
 defn Complete(state)
-  (** The words that complete the word before the cursor: those of the buffer, the nearest first, then those of the other buffers, then the names of
-      Cesia, see complete.Words. None says so; one is put in place at once; more open a list under the cursor, where the CompleteKeys of the config
-      choose one and put it in place. A name of a module of std/ after its module and a dot brings the use it needs at the top, in the same step of undo:
-      see complete.WithUse. A letter typed with the list open makes the list again for the longer word; any other key closes it and does
-      what it does. *)
+  (** The words that complete the word before the cursor: the names the file has, those of the buffer, the nearest first, then those of the other
+      buffers, then the names of the packages, those of the packages it uses first, each with its package and the first line of its documentation,
+      then the keywords, see offer.Offered. None says so; one is put in place at once; more open a list under the cursor, where the CompleteKeys of
+      the config choose one and put it in place. A name of a package brings its import, into the braces of its use or a use written for it, and a
+      name of a module of std/ after its module and a dot the use it needs, in the same step of undo: see imported. A letter typed with the
+      list open makes the list again for the longer word; any other key closes it and does what it does. *)
   prefix = complete.Prefix(current(state))
   if prefix == ""
     return state
   end
   s = withNames(state)
-  words = wordsFor(prefix, s)
-  if value.Len(words) == 0
+  offered = wordsFor(prefix, s)
+  if value.Len(offered.Words) == 0
     say("No completion for $prefix.", s)
-  else if value.Len(words) == 1
-    put(complete.WithUse(text.Completed(words[1], value.Len(prefix), current(s))), s)
+  else if value.Len(offered.Words) == 1
+    put(imported(offered.From[1], text.Completed(offered.Words[1], value.Len(prefix), current(s))), kept(offered, s))
   else
-    listed(prefix, words, s)
+    listed(prefix, offered, s)
   end
 end
 
@@ -1186,12 +1347,13 @@ CompleteNext(state) = picked(1, state)   (** The next word of the list of comple
 CompletePrevious(state) = picked(-1, state)   (** The word before in the list of completions, or the last before the first. *)
 
 defn CompleteAccept(state)
-  (** The word chosen in the list of completions in place of the word before the cursor, with the use it needs (see complete.WithUse), as one step of
-      undo, and the list closed. *)
+  (** The word chosen in the list of completions in place of the word before the cursor, with the import or the use it needs (see
+      imported), as one step of undo, and the list closed. *)
   c = complete.Of(state)
   s = state
   s.Completion = missing
-  if value.IsMissing(c) s else put(complete.WithUse(text.Completed(c.Words[c.Picked], value.Len(c.Prefix), current(s))), s) end
+  from = if value.IsMissing(c) missing else dict.GetOr("From", [], c) end
+  if value.IsMissing(c) s else put(imported(if value.Len(from) >= c.Picked from[c.Picked] else missing end, text.Completed(c.Words[c.Picked], value.Len(c.Prefix), current(s))), s) end
 end
 
 defn completeKeys(state)
@@ -1210,8 +1372,8 @@ defn refined(typed, state)
     return state
   end
   s = withNames(state)
-  words = wordsFor(prefix, s)
-  if value.Len(words) == 0 state else listed(prefix, words, s) end
+  offered = wordsFor(prefix, s)
+  if value.Len(offered.Words) == 0 state else listed(prefix, offered, s) end
 end
 
 (* ---- Lists: a buffer of rows that an app gives, which typing filters. See lists.ce for what a list holds. *)

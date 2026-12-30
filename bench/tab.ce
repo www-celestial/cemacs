@@ -1,0 +1,58 @@
+(** Tab at the end of a word in a file of Cesia, as Speed measures it: commands.Complete 30 times from the same state, the names of Cesia read before,
+    for each start of a word typed on a new line opened after the line given. With INDEX, the path of what tools/index.ce wrote for a project, the
+    index of its names too. It prints, for each start, the words offered, the median, the 10th and the 21st of the 30 times, and the first Tab, in ms:
+
+    INDEX=index.json cesia run --allow read,env=INDEX bench/tab.ce FILE LINE START... *)
+use core/commands
+use core/offer
+use core/press
+use core/text
+use core/view
+use src/emacs
+use src/ui
+use std/io
+use std/json
+use std/list
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+defn opened(path)
+  (** The editor with a file open, the Emacs keys, no window, and the index of INDEX when it is given. *)
+  s = view.Start([text.Of(result.Unwrap(sys.Read(path)), path)], ui.Look(ui.Dark, (w, f) -> 8 * value.Len(w), 19), {Width: 8, Height: 19}, 800, 600)
+  s.Config = () -> emacs.Config(emacs.Keys)
+  given = sys.Env("INDEX")
+  if value.IsSome(given)
+    got = json.Parse(result.Unwrap(sys.Read(given)))!
+    s.Index = offer.IndexOf(got["Entries"])
+    s.Index.Root = got["Root"]
+  end
+  s
+end
+
+defn timed(s, n)
+  (** The times of n Tabs from the same state, in ms, sorted. *)
+  out = []
+  for k in 1..n
+    t = sys.Now()
+    _ = commands.Complete(s)
+    out = list.Append((sys.Now() - t) * 1000.0, out)
+  end
+  list.Sort(out)
+end
+
+path = sys.Args[1]
+line = str.Number(sys.Args[2])
+for start in list.Skip(2, sys.Args)
+  s = press.Press(list.Concat(["M-<"], list.Concat(["C-n" for k in 1..(line - 1)], ["C-e", "\n", start])), opened(path))
+  first = sys.Now()
+  c = commands.Complete(s)
+  firstMs = (sys.Now() - first) * 1000.0
+  (* The names of Cesia are read at the first Tab and kept: the state after it, its list closed, is the one each Tab starts from. *)
+  words = if value.IsMissing(c.Completion) 1 else value.Len(c.Completion.Words) end
+  warm = c
+  warm.Completion = missing
+  ts = timed(warm, 30)
+  io.Print("$start $words $(ts[15]) $(ts[10]) $(ts[21]) $firstMs")
+end

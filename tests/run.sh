@@ -34,6 +34,8 @@ timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --al
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/repl-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm --allow "exec=$(readlink -f "$(command -v cesia)")" tests/scratch-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=HOME,env=XDG_DATA_HOME tests/dashboard-check.ce
+timeout -s KILL 120 cesia run --allow read,write,exec=mktemp,exec=cesia --allow "exec=$(readlink -f "$(command -v cesia)")" tests/autosave-check.ce
+timeout -s KILL 120 sh tests/autosave-kill.sh
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/sliders-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/inputs-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/anim-check.ce
@@ -53,6 +55,11 @@ rm -rf "$project"
 project=$(mktemp -d)
 (cd "$project" && SHELL=/bin/sh timeout -s KILL 180 cesia run --allow read,write,exec=cesia,exec=git,env=PWD,env=SHELL "$root/tests/ide-check.ce" "$root")
 rm -rf "$project"
+# The index of the names of Tab, made by tools/index.ce in a project of its own, in a new folder, its cache in the .cache of a new HOME.
+project=$(mktemp -d)
+home=$(mktemp -d)
+(cd "$project" && HOME="$home" timeout -s KILL 180 cesia run --allow read,write,exec=cesia,env=PWD,env=HOME "$root/tests/imports-check.ce" "$root")
+rm -rf "$project" "$home"
 trash=$(mktemp -d)
 XDG_DATA_HOME="$trash" timeout -s KILL 60 cesia run --allow read,write,exec=cesia,exec=mkfifo,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME tests/folders-check.ce
 rm -rf "$trash"

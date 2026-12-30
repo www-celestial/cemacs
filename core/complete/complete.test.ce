@@ -49,3 +49,8 @@ isUseAfterHeader() = used(ce(4, 8, "(* A header\n   on two lines *)\n\nio.Print"
 isUseOneUndo() = rope.Text(text.Undo(complete.WithUse(text.Completed("Print", 2, ce(1, 5, "io.Pr")))).Rope) == "io.Pr"
 isUseNoneUnchanged() = complete.WithUse(ce(2, 8, "use std/io\nio.Print")).Version == 0
 isTopOf() = value.Equal([u.Name for u in complete.TopOf(ce(1, 0, "use std/text as str\nuse std/io\nx = 1\nuse std/list")).Uses], ["str", "io"])
+
+(* Names by package: the use lines with braces, the index of names, Tab's ranking, and the import an accepted name brings. *)
+isTopOfImports() = value.Equal(complete.TopOf(ce(1, 0, "use std/text as str {Upper,\n  Lower as Low}\nx = 1")).Uses,
+  [{Line: 1, Last: 2, Name: "str", Path: "std/text", Imports: [{Name: "Upper", Orig: "Upper"}, {Name: "Low", Orig: "Lower"}]}])
+isTopOfCodeAfterBraces() = complete.TopOf(ce(1, 0, "use src/web {\n  Table}\n\nx = 1")).Code == 4

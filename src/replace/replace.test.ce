@@ -1,0 +1,75 @@
+(* The tests of query replace, M-% and C-M-%, through the keys as a person presses them. *)
+use src/emacs
+use src/replace
+use core/press
+use core/text
+use core/view
+use src/rope
+use src/ui
+use std/dict
+use std/list
+use std/text as str
+use std/value
+
+cell = {Width: 8, Height: 19}
+look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
+
+defn stateOf(words)
+  (** A state of one buffer holding words, with the Emacs keys and those of replace, and no window. *)
+  s = view.Start([text.Of(words, missing)], look, cell, 800, 600)
+  s.Config = () -> emacs.Config(() -> dict.Merge(emacs.Keys(), replace.Keys()))
+  s
+end
+here(state) = state.Buffers[state.Current]
+wordsOf(state) = rope.Text(here(state).Rope)
+regionOf(state) = text.Region(here(state))
+words3 = "one two\nthree two\nfour Two"
+asked(keys, words) = press.Press(list.Concat(["M-%", "two", "enter", "2", "enter"], keys), stateOf(words))
+
+isKeys() = replace.Keys()["M-%"] == replace.QueryReplace and replace.Keys()["C-M-%"] == replace.QueryReplaceRegexp and replace.Keys()["C-c s q"] == replace.QueryReplace and
+  replace.Keys()["C-c s Q"] == replace.QueryReplaceRegexp
+isAsks() = press.Press(["M-%"], stateOf(words3)).Prompt.Label == "Query replace: " and press.Press(["M-%", "two", "enter"], stateOf(words3)).Prompt.Label == "Query replace two with: " and
+  press.Press(["C-M-%"], stateOf(words3)).Prompt.Label == "Query replace regexp: "
+(** The first place shows selected, and the question names both texts. *)
+isShowsFirst() = (s -> regionOf(s) == "two" and s.Prompt.Label == "Query replacing two with 2: (? for help) ")(asked([], words3))
+isEach() = (s -> wordsOf(s) == "one 2\nthree 2\nfour 2" and s.Message == "Replaced 3 occurrences" and value.IsMissing(s.Prompt))(asked(["y", " ", "y"], words3))
+isSkips() = (s -> wordsOf(s) == "one two\nthree 2\nfour Two" and s.Message == "Replaced 1 occurrence")(asked(["n", "y", "q"], words3)) and
+  wordsOf(asked(["backspace", "y", "enter"], words3)) == "one two\nthree 2\nfour Two"
+isAll() = wordsOf(asked(["!"], words3)) == "one 2\nthree 2\nfour 2" and wordsOf(asked(["!", "C-/"], words3)) == words3   (** ! makes one step of undo. *)
+isAllAfterSkip() = wordsOf(asked(["n", "!"], words3)) == "one two\nthree 2\nfour 2"
+isEachOneStep() = wordsOf(asked(["y", "y", "q", "C-/"], words3)) == "one 2\nthree two\nfour Two"   (** Each replace is a step of undo. *)
+isDot() = (s -> wordsOf(s) == "one 2\nthree two\nfour Two" and value.IsMissing(s.Prompt))(asked(["."], words3)) and value.IsMissing(asked([",", "."], words3).Prompt) and
+  wordsOf(asked([",", "."], words3)) == "one 2\nthree two\nfour Two"
+(** , replaces and stays, the new text shown; y then goes on, with nothing replaced again. *)
+isComma() = (s -> wordsOf(s) == "one 2\nthree two\nfour Two" and regionOf(s) == "2" and value.IsSome(s.Prompt))(asked([","], words3)) and
+  wordsOf(asked([",", "y", "q"], words3)) == "one 2\nthree two\nfour Two" and wordsOf(asked([",", "!"], words3)) == "one 2\nthree 2\nfour 2"
+isUndo() = (s -> wordsOf(s) == "one 2\nthree two\nfour Two" and regionOf(s) == "two" and here(s).Mark.Line == 2)(asked(["y", "y", "u"], words3)) and
+  wordsOf(asked(["y", "n", "u", "q"], words3)) == words3
+isUndoAll() = (s -> wordsOf(s) == words3 and regionOf(s) == "two" and here(s).Mark.Line == 1)(asked(["y", "n", "U"], words3))
+(** ^ shows the place before as it is now, and y then goes on past it. *)
+isBack() = (s -> regionOf(s) == "2" and here(s).Mark.Line == 1)(asked(["y", "^"], words3)) and wordsOf(asked(["y", "^", "y", "q"], words3)) == "one 2\nthree two\nfour Two" and
+  wordsOf(asked(["n", "^", "y", "q"], words3)) == "one 2\nthree two\nfour Two"
+isHelp() = asked(["?"], words3).Prompt.Label == replace.HelpLine() and asked(["z"], words3).Prompt.Label == replace.HelpLine() and wordsOf(asked(["z"], words3)) == words3
+isQuit() = (s -> s.Message == "Quit" and value.IsMissing(s.Prompt) and value.IsMissing(here(s).Mark) and wordsOf(s) == "one 2\nthree two\nfour Two")(asked(["y", "C-g"], words3))
+isOtherKeyLeaves() = (s -> value.IsMissing(s.Prompt) and here(s).Cursor == {Line: 1, Column: 0} and value.IsMissing(here(s).Mark))(asked(["C-a"], words3))
+isFromCursor() = wordsOf(press.Press(["C-n", "M-%", "two", "enter", "2", "enter", "!"], stateOf(words3))) == "one two\nthree 2\nfour 2"
+isInSelection() = wordsOf(press.Press(["C-n", "C-space", "C-e", "M-%", "two", "enter", "2", "enter", "!"], stateOf(words3))) == "one two\nthree 2\nfour Two"
+(** Words with no capital fold the case, and the new text takes the case of what it replaces; one capital keeps the case. *)
+isCase() = wordsOf(press.Press(["M-%", "foo", "enter", "bar", "enter", "!"], stateOf("foo Foo FOO"))) == "bar Bar BAR" and
+  wordsOf(press.Press(["M-%", "Foo", "enter", "bar", "enter", "!"], stateOf("foo Foo FOO"))) == "foo bar FOO"
+isCased() = replace.Cased("bar", "FOO") == "BAR" and replace.Cased("new york", "Old Town") == "New York" and replace.Cased("bar", "foo") == "bar" and
+  replace.Cased("yz", "X") == "YZ" and replace.Cased("bar", "A b") == "bar" and replace.Cased("x2", "3D") == "X2" and replace.Cased("ab cd", "Ab-Cd") == "Ab Cd"
+isDefault() = (s -> s.Prompt.Label == "Query replace (default two → 2): ")(asked(["q", "M-%"], words3)) and wordsOf(asked(["q", "M-%", "enter", "!"], words3)) == "one two\nthree 2\nfour 2"
+isNothing() = press.Press(["M-%", "enter"], stateOf(words3)).Message == "Nothing to replace." and asked([], "none").Message == "Replaced 0 occurrences"
+(** A pattern: its groups in the new text, ^ at each line, an empty match replaced once, as Emacs does. *)
+isRegexpGroups() = wordsOf(press.Press(["C-M-%", "([a-z]+)=([0-9]+)", "enter", "$2=$1", "enter", "!"], stateOf("a=1 b=22"))) == "1=a 22=b" and
+  wordsOf(press.Press(["C-M-%", "([a-z]+)=([0-9]+)", "enter", "$2=$1", "enter", "y", "y"], stateOf("a=1 b=22"))) == "1=a 22=b"
+isRegexpLines() = wordsOf(press.Press(["C-M-%", "^", "enter", "> ", "enter", "!"], stateOf("a\nb"))) == "> a\n> b" and
+  wordsOf(press.Press(["C-M-%", "^", "enter", "> ", "enter", "y", "y"], stateOf("a\nb"))) == "> a\n> b"
+isRegexpEmpty() = wordsOf(press.Press(["C-M-%", "x*", "enter", "-", "enter", "!"], stateOf("ab"))) == "-a-b-" and
+  wordsOf(press.Press(["C-M-%", "x*", "enter", "-", "enter", "y", "y", "y"], stateOf("ab"))) == "-a-b-"
+isRegexpAcrossLines() = wordsOf(press.Press(["C-M-%", "b\\nc", "enter", "-", "enter", "!"], stateOf("ab\ncd"))) == "a-d"
+isRegexpBad() = press.Press(["C-M-%", "(a", "enter"], stateOf(words3)).Message == "Bad pattern: a parenthesis isn't closed."
+isRegexpCase() = wordsOf(press.Press(["C-M-%", "f.o", "enter", "bar", "enter", "!"], stateOf("foo Fxo FOO"))) == "bar Bar BAR"
+isCharacters() = wordsOf(press.Press(["M-%", "été", "enter", "hiver", "enter", "!"], stateOf("un été, l'été"))) == "un hiver, l'hiver"
+isMany() = wordsOf(press.Press(["M-%", "a", "enter", "b", "enter", "!"], stateOf(str.Repeat(20000, "a ")))) == str.Repeat(20000, "b ")

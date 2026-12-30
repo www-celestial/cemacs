@@ -1,0 +1,36 @@
+(** Tests of the names by package as src/cemacs.ce adds them, the package of src/imports loaded at its first use: run with cesia test src. What loads it
+    at the first pause in a file of Cesia and makes the index is in tests/imports-check.ce. *)
+use core/keys
+use core/text
+use core/view
+use src/emacs
+use src/imports
+use src/ui
+use std/dict
+use std/list
+use std/value
+
+look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
+cell = {Width: 8, Height: 19}
+config = () -> Hooked(emacs.Config(() -> dict.Merge(emacs.Keys(), Keys())))
+
+defn opened(path, still)
+  (** The editor on a buffer of this path, no key for still seconds. *)
+  s = view.Start([text.Of("", path)], look, cell, 800, 600)
+  s.Config = config
+  s.Still = still
+  s
+end
+
+(** Each key of src/imports is there, by the name of the command imports.Keys binds to it, and nothing of the package runs to read it. *)
+isKeysNamed() = value.Equal(list.Sort(dict.Keys(Keys())), list.Sort(dict.Keys(imports.Keys()))) and
+  list.All(["imports.$(keys.NameOf(imports.Keys()[k]))" == keys.Documented(Keys()[k]) for k in dict.Keys(Keys())])
+(** A tick before the pause, or in a file that isn't Cesia, loads nothing; the wait asks for the tick of the pause in a file of Cesia only. *)
+isTickBeforePause() = (s -> not dict.Has("Later", s) and not dict.Has("IndexAsked", s))(config().Idle(opened("a.ce", 0.2)))
+isOtherFileNothing() = not dict.Has("Later", config().Idle(opened("a.txt", 2.0))) and value.IsMissing(config().Wake(opened("a.txt", 0.0)))
+isWaitOfPause() = config().Wake(opened("a.ce", 0.2)) == 0.3
+(** A CheckDelay set in the config the editor runs on counts, as for the check. *)
+isDelaySetting() = not needs("Idle", dict.Put("Config", () -> dict.Put("CheckDelay", () -> 2.0, config()), opened("a.ce", 1.0))) and
+  needs("Idle", dict.Put("Config", () -> dict.Put("CheckDelay", () -> 2.0, config()), opened("a.ce", 2.0)))
+(** Once the index was asked for or made, its hooks run: a save of a file waits for no pause. *)
+isLoadedStays() = needs("Saved", dict.Put("Index", {}, opened("a.txt", 0.0))) and needs("Wake", dict.Put("IndexAsked", "a.ce", opened("a.txt", 0.0)))

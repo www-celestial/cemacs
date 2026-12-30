@@ -9,7 +9,7 @@ breakpoints inside the window, and you change Cemacs itself, in Cesia, while it 
 
 ## Install
 
-Cemacs is tried on Linux. It needs [Cesia](https://www-celestial.github.io/cesia-lang/install.html) 1.3 on your `PATH`,
+Cemacs is tried on Linux. It needs [Cesia](https://www-celestial.github.io/cesia-lang/install.html) 1.4 on your `PATH`,
 and SDL3 and SDL3_ttf, 3.2 or later, the two C libraries that draw its window (`sudo pacman -S sdl3 sdl3_ttf` on Arch
 Linux; on a system without these packages, `tools/sdl-libs.sh ~/.sdl` builds both from their sources). Then get its code:
 

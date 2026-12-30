@@ -2,9 +2,9 @@
 
 Cemacs searches a buffer as Emacs does, incrementally: `C-s` opens the prompt line, and each letter you type moves the cursor
 to the next place of the words typed so far, which shows selected. This chapter tells that search, then what else Cemacs
-finds: the lines of a whole project, which it can replace, rows in lists, keys, errors, and the places that the output of a
-program names. Search by regular expression, a pattern such as `[0-9]+` that matches many texts, and Emacs's `M-%`, a
-replace in one buffer that asks at each place, are not there yet.
+finds: a pattern, as `[0-9]+`, which matches many texts, the places that it replaces in a buffer, asking at each as Emacs's
+`M-%` does, the lines of a whole project, which it can replace, rows in lists, keys, errors, and the places that the output
+of a program names.
 
 ## Searching a buffer
 
@@ -96,6 +96,125 @@ rope.Find("AB", 1, r, fold = true) --> 3
 Showing a place far away costs more than finding it: the colours of the lines on the screen depend on every line before
 them, as a comment or a text opened on one line goes on over the next ones. The place is shown at once, with its colours
 guessed, and they become exact over the next instants: see [Under the hood](internals.md#a-far-place-first-its-exact-colours-after).
+
+## Searching by a pattern
+
+| Keys | Command | What it does |
+|---|---|---|
+| `C-M-s`, `C-c s x` | [commands.SearchRegexpForward] | searches forward from the cursor for a pattern as you type it; in a search, goes to the next match |
+| `C-M-r` | [commands.SearchRegexpBackward] | the same, backward: the match that starts last before the cursor |
+| `M-r`, in a search | [commands.SearchToggleRegexp] | turns a search by words into one by a pattern, or back, and looks again from where it is |
+
+A *pattern*, a regular expression, describes many texts at once: `t[a-z]+e` is a `t`, one small letter or more, then an
+`e`, so it finds `three` and `tree`. Cemacs reads the patterns of Cesia's [std/regex]:
+`.` any character but a line end, `\d` a digit, `\w` a letter, a digit or `_`, `[a-z]` a class, `*`, `+`, `?` and `{2,4}`
+counts, `|` either side, `( )` a group, `\b` the edge of a word. As in a buffer of Emacs, `^` and `$` hold at the start and
+the end of each line, and a pattern finds a place across lines only through `\n`, as `b\nc`.
+
+![C-M-s then \d{3,} typed: 250, the first number of three digits or more, is drawn in colour on line 4 with the cursor after it, and the prompt line says Regexp I-search: \d{3,}.](images/search-regexp.png)
+
+The search behaves as `C-s` does: each key looks again, `C-M-s` and `C-M-r` go to the next match, or `C-s` and `C-r`, which
+go on with a search of either kind; `backspace` takes back a step, `enter` stays, `C-g` goes back, and `C-M-s` with no
+pattern looks for the pattern of the last search by one, which Cemacs keeps apart from the words of the last `C-s`, as Emacs
+does. The prompt line says `regexp` in each of its labels: `Regexp I-search: `, `Failing regexp I-search: `, `Wrapped regexp
+I-search backward: `. A pattern that is not finished yet, as `(tw` before its `)`, can't be read: the prompt says why after
+it, in brackets, as `[a parenthesis isn't closed]`, and the place found stays until the pattern can be read again.
+
+Case folds as for words, with Emacs's rule for patterns: a pattern with no capital matches either case, and a capital right
+after a backslash doesn't count, since `\W` or `\S` names a class, not a letter. [commands.FoldsPattern] tells which, and
+[commands.PatternOf] gives what is searched:
+
+```cesia
+use core/commands
+use core/press
+use core/text
+use core/view
+use src/emacs
+use src/ui
+start = view.Start([text.Of("one two\nthree two\nfour Two", missing)], ui.Look(ui.Dark, (w, f) -> 8, 19), {Width: 8, Height: 19}, 800, 600)
+start.Config = () -> emacs.Config(emacs.Keys)
+text.Region(press.Press(["C-M-s", "t[a-z]+e"], start).Buffers[1]) --> "three"
+press.Press(["C-M-s", "(tw"], start).Prompt.Hint --> "[a parenthesis isn't closed]"
+press.Press(["M->", "C-M-r", "t.o"], start).Buffers[1].Cursor --> {Line: 3, Column: 5}
+commands.FoldsPattern("\\W+two") --> true
+commands.PatternOf("Two") --> "(?m)Two"
+```
+
+Backward, the match found is the one that starts last before the cursor, whole even when it ends after it, as Vim's `?` and
+Emacs's `re-search-backward` find it: from the end of `foo bar`, `o+` finds the second `o` alone, the last place where a
+match starts.
+
+### How it finds a pattern
+
+[std/regex] is a Pike machine: its time is at most the length of the pattern times the length of the text it reads, whatever
+the pattern, so no pattern can freeze the editor, where a pattern such as `(a+)+$` takes a time that doubles with each
+letter in engines that backtrack. Cemacs asks it with [regex.ByteFind], from the byte of the cursor on, and
+[regex.ByteFindBefore] backward, both in the text of the rope itself when the rope views one text, as a file just opened
+does, so a search copies nothing; once the text has changed, the search joins its pieces once and keeps them for each of its
+keys, which can't change the buffer. A pattern is first asked to [regex.Error], which says why it can't be read without
+stopping anything. The search by words, `C-s`, stays the faster one for words: it reads eight bytes a step, a pattern one
+character.
+
+## Replacing in a buffer
+
+| Keys | Command | What it does |
+|---|---|---|
+| `M-%`, `C-c s q` | [replace.QueryReplace] | asks what to replace and by what, then goes from place to place, from the cursor to the end, asking at each |
+| `C-M-%`, `C-c s Q` | [replace.QueryReplaceRegexp] | the same for the matches of a pattern, whose groups the new text can name: `$1` |
+
+The code of query-replace, `src/replace`, loads at the first of these keys, through `src/replacekeys`: a start reads none of
+it. This is Emacs's `query-replace`. `M-%` asks `Query replace: `, then `Query replace two with: `; it shows the first place of
+`two` after the cursor selected, and the prompt line says `Query replacing two with 2: (? for help)`. With a selection, it
+replaces only inside it. At each place, one key:
+
+| Key | What it does |
+|---|---|
+| `y`, `space` | replaces it, and goes to the next place |
+| `n`, `backspace` | leaves it, and goes to the next place |
+| `!` | replaces it and every place after it at once, and stops |
+| `.` | replaces it, and stops |
+| `,` | replaces it and stays, the new text shown; `y` or `n` then goes on |
+| `^` | goes back to the place before, as it is now, replaced or not |
+| `u` | takes back the last replace and asks again at its place |
+| `U` | takes back every replace of this one |
+| `q`, `enter` | stops |
+| `?` | says these keys on the prompt line |
+| `C-g` | stops, and says `Quit`; what was replaced stays |
+| any other key with `Ctrl` or `Alt` | stops, then does what it does |
+
+At the end, the message says how many places changed: `Replaced 3 occurrences`. Each replace is one step of undo, and `!`
+makes one step of everything it replaced, so `C-/` takes it back at once. An empty answer to the first question replaces
+again as the last replace of the same kind did, which the question shows: `Query replace (default two → 2): `.
+
+![M-% prices then costs: prices on line 4, the first place, is selected, and the prompt line says Query replacing prices with costs: (? for help).](images/search-replace.png)
+
+Case follows Emacs. Words with no capital, or a pattern with none, match either case, and then the new text takes the case
+of what it replaces: replacing `foo` by `bar` makes `bar` of `foo`, `Bar` of `Foo` and `BAR` of `FOO`. One capital in what is
+replaced turns that off: only the same case is found, and the new text goes as typed. [replace.Cased] gives that case. In
+`C-M-%`, `$1` to `$9` stand for the groups of the match, `$0` for the whole match and `$$` for a dollar, as in Cesia's
+[regex.Replace] and the `Q` of the folder manager; a match may be empty, as of `^`, which puts a text at the start of each
+line, and is replaced once:
+
+```cesia
+use core/press
+use core/text
+use core/view
+use src/emacs
+use src/replace
+use src/rope
+use src/ui
+use std/dict
+start(words) = (s -> dict.Put("Config", () -> emacs.Config(() -> dict.Merge(emacs.Keys(), replace.Keys())), s))(view.Start([text.Of(words, missing)],
+  ui.Look(ui.Dark, (w, f) -> 8, 19), {Width: 8, Height: 19}, 800, 600))
+after(keys, words) = rope.Text(press.Press(keys, start(words)).Buffers[1].Rope)
+after(["M-%", "foo", "enter", "bar", "enter", "y", "n", "y"], "foo Foo FOO") --> "bar Foo BAR"
+after(["C-M-%", "([a-z]+)=([0-9]+)", "enter", "$2=$1", "enter", "!"], "a=1 b=22") --> "1=a 22=b"
+after(["C-M-%", "^", "enter", "> ", "enter", "!"], "one\ntwo") --> "> one\n> two"
+replace.Cased("new york", "Old Town") --> "New York"
+```
+
+A replace by `!` finds every place in the text as it is, then changes them all in one edit of the rope, so ten thousand
+places cost one edit, not ten thousand.
 
 ## Lists
 

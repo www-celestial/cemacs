@@ -876,6 +876,37 @@ isSearchInAnotherPrompt() = press.Press(["C-x", "C-f", "C-s"], stateOf(words3)).
 isSearchAcrossWindows() = cursorOf(press.Press(["C-s", "needle"], stateOf("$(str.Repeat(70000, "a"))needle"))) == {Line: 1, Column: 70006}   (** A place past the first window of 64 KiB. *)
 isSearchCharacters() = cursorOf(press.Press(["C-s", "été"], stateOf("un été, l'été"))) == {Line: 1, Column: 6}   (** Columns count characters, not bytes. *)
 
+(* ---- Search by a pattern: C-M-s and C-M-r, as Emacs's isearch-forward-regexp. *)
+isRegexpOpens() = press.Press(["C-M-s"], stateOf(words3)).Prompt.Label == "Regexp I-search: " and press.Press(["C-M-r"], stateOf(words3)).Prompt.Label == "Regexp I-search backward: "
+isRegexpFinds() = regionOf(press.Press(["C-M-s", "t[a-z]+e"], stateOf(words3))) == "three"   (** A class and a count, in one line. *)
+isRegexpNext() = cursorOf(press.Press(["C-M-s", "tw.", "C-M-s"], stateOf(words3))) == {Line: 2, Column: 9} and cursorOf(press.Press(["C-M-s", "tw.", "C-s"], stateOf(words3))) == {Line: 2, Column: 9}
+isRegexpFolds() = cursorOf(press.Press(["C-M-s", "t.o", "C-M-s", "C-M-s"], stateOf(words3))) == {Line: 3, Column: 8}   (** No capital: either case. *)
+isRegexpCase() = cursorOf(press.Press(["C-M-s", "T.o"], stateOf(words3))) == {Line: 3, Column: 8} and cursorOf(press.Press(["C-M-s", "\\w+o"], stateOf(words3))) == {Line: 1, Column: 7}
+isRegexpLines() = cursorOf(press.Press(["C-M-s", "^t"], stateOf(words3))) == {Line: 2, Column: 1} and cursorOf(press.Press(["C-M-s", "o$"], stateOf(words3))) == {Line: 1, Column: 7}   (** ^ and $ at each line. *)
+(** A pattern that can't be read yet says why after it, and the cursor stays; once it can, it finds. *)
+isRegexpIncomplete() = (s -> s.Prompt.Hint == "[a parenthesis isn't closed]" and s.Prompt.Label == "Regexp I-search: " and cursorOf(s) == {Line: 1, Column: 0})(press.Press(["C-M-s", "(tw"], stateOf(words3))) and
+  (s -> s.Prompt.Hint == "" and cursorOf(s) == {Line: 1, Column: 6})(press.Press(["C-M-s", "(tw", ")"], stateOf(words3)))
+isRegexpIncompleteKeepsPlace() = cursorOf(press.Press(["C-M-s", "thr", "["], stateOf(words3))) == {Line: 2, Column: 3}
+isRegexpBackward() = cursorOf(press.Press(["M->", "C-M-r", "t.o"], stateOf(words3))) == {Line: 3, Column: 5} and cursorOf(press.Press(["M->", "C-M-r", "t.o", "C-M-r"], stateOf(words3))) == {Line: 2, Column: 6}
+(** The match that starts last before the cursor, as Vim's ? and Emacs find it, whole even past the cursor. *)
+isRegexpBackwardWhole() = regionOf(press.Press(["M->", "C-M-r", "o+"], stateOf("foo bar"))) == "o" and regionOf(press.Press(["C-f", "C-f", "C-M-r", "o+"], stateOf("foo bar"))) == "oo"
+isRegexpEmptyMatchMoves() = cursorOf(press.Press(["C-M-s", "x*", "C-M-s", "C-M-s"], stateOf(words3))) == {Line: 1, Column: 2}   (** An empty match is passed, not found again. *)
+isRegexpFailsAndWraps() = press.Press(["C-M-s", "f.ur", "C-M-s"], stateOf(words3)).Prompt.Label == "Failing regexp I-search: " and
+  press.Press(["C-M-s", "t.o", "C-M-s", "C-M-s", "C-M-s", "C-M-s"], stateOf(words3)).Prompt.Label == "Wrapped regexp I-search: "
+(** M-r turns a search by words into one by a pattern, looked for again from where it is, and Backspace takes it back. *)
+isRegexpToggle() = (s -> s.Prompt.Label == "Regexp I-search: " and regionOf(s) == "two")(press.Press(["C-s", "t.o", "M-r"], stateOf(words3))) and
+  press.Press(["C-s", "t.o", "M-r", "backspace"], stateOf(words3)).Prompt.Label == "Failing I-search: " and
+  press.Press(["C-M-s", "t.o", "M-r"], stateOf(words3)).Prompt.Label == "Failing I-search: "
+isRegexpRepeatsLast() = cursorOf(press.Press(["C-M-s", "thr.e", "enter", "M-<", "C-M-s", "C-M-s"], stateOf(words3))) == {Line: 2, Column: 5} and
+  press.Press(["C-M-s", "thr.e", "enter", "M-<", "C-s", "C-s"], stateOf(words3)).Prompt.Answer == ""   (** The last pattern and the last words are kept apart. *)
+isRegexpEnterStays() = (s -> value.IsMissing(s.Prompt) and cursorOf(s) == {Line: 2, Column: 5} and wordsOf(s) == words3)(press.Press(["C-M-s", "thr.e", "enter"], stateOf(words3)))
+isRegexpAcrossWindows() = cursorOf(press.Press(["C-M-s", "ne+dle"], stateOf("$(str.Repeat(70000, "a"))needle"))) == {Line: 1, Column: 70006}
+isRegexpCharacters() = cursorOf(press.Press(["C-M-s", "é+t"], stateOf("un été, l'été"))) == {Line: 1, Column: 5}   (** Columns count characters, not bytes. *)
+isRegexpEdited() = cursorOf(press.Press(["x", "C-M-s", "o.e"], stateOf("one one"))) == {Line: 1, Column: 4}   (** A text changed before the search is read as it is. *)
+isRegexpKeys() = emacs.Keys()["C-M-s"] == commands.SearchRegexpForward and emacs.Keys()["C-M-r"] == commands.SearchRegexpBackward and emacs.Keys()["C-c s x"] == commands.SearchRegexpForward and
+  emacs.PromptKeys()["M-r"] == commands.SearchToggleRegexp
+isFoldsPattern() = commands.FoldsPattern("\\W+a") and not commands.FoldsPattern("\\\\A") and not commands.FoldsPattern("A") and commands.PatternOf("a") == "(?m)(?i)a"
+
 (* In a file of Cesia, Enter, Tab and the words that close or go on with a block put a line where cesia fmt puts it; elsewhere Tab types its text,
    as the tests above show. *)
 isEnterIndentsCesia() = wordsOf(press.Press(["C-e", "enter", "x"], inFile("if a"))) == "if a\n  x"

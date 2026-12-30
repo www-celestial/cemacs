@@ -11,7 +11,7 @@ Cesia, pendant qu'il tourne.
 
 ## Installation
 
-Cemacs est essayé sous Linux. Il lui faut [Cesia](https://www-celestial.github.io/cesia-lang/install.html) 1.3 dans votre
+Cemacs est essayé sous Linux. Il lui faut [Cesia](https://www-celestial.github.io/cesia-lang/install.html) 1.4 dans votre
 `PATH`, et SDL3 et SDL3_ttf, en version 3.2 ou plus, les deux bibliothèques C qui dessinent sa fenêtre
 (`sudo pacman -S sdl3 sdl3_ttf` sous Arch Linux ; sur un système qui n'a pas ces paquets, `tools/sdl-libs.sh ~/.sdl`
 construit les deux à partir de leurs sources). Puis récupérez son code :

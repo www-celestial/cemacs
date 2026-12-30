@@ -1,0 +1,51 @@
+(* Tests of auto-save that need no file: run with cesia test src. What it writes, removes and recovers on the disk is in tests/autosave-check.ce. *)
+use src/autosave
+use src/emacs
+use core/press
+use core/text
+use core/view
+use src/ui
+use std/dict
+use std/list
+use std/text as str
+use std/value
+
+cell = {Width: 8, Height: 19}
+look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
+
+defn fileState(words)
+  (** A state of one buffer of the file /f/a.ce, read with words, with the Emacs keys and the hooks of auto-save, and no window. Its config gives no
+      folder of auto-saves, as for a person with no folder of data: these tests touch no file, nor the environment. *)
+  s = view.Start([text.Of(words, "/f/a.ce")], look, cell, 800, 600)
+  s.Config = () -> dict.Put("AutosaveFolder", () -> missing, autosave.Hooked(emacs.Config(emacs.Keys)))
+  s
+end
+stillFor(seconds, state) = dict.Put("Still", seconds, state)
+typed = press.Press(["x"], fileState("one\n"))
+
+isFolder() = autosave.FolderOf("/x", "/h") == "/x/cemacs/autosave" and autosave.FolderOf("", "/h") == "/h/.local/share/cemacs/autosave" and
+  value.IsMissing(autosave.FolderOf(missing, ""))
+isName() = autosave.NameOf("/home/a/x.ce") == "#!home!a!x.ce#" and autosave.NameOf("/a!b/c") == "#!a!!b!c#"
+isNameNoSlash() = not str.Contains("/", autosave.NameOf("/a/b/c/d.ce"))
+isNamesApart() = autosave.NameOf("/a!b") != autosave.NameOf("/a/b")
+isLongName() = str.ByteLength(autosave.NameOf("/$(str.Repeat(300, "a"))")) == 255 and str.StartsWith("#", autosave.NameOf("/$(str.Repeat(300, "a"))")) and
+  str.EndsWith("aaa#", autosave.NameOf("/$(str.Repeat(300, "a"))"))
+isLongNamesApart() = autosave.NameOf("/x/$(str.Repeat(300, "a"))") != autosave.NameOf("/y/$(str.Repeat(300, "a"))")
+isLongNameWholeCharacters() = (n -> str.ByteLength(n) <= 255 and str.ByteLength(n) >= 252 and str.EndsWith("é#", n))(autosave.NameOf("/$(str.Repeat(200, "é"))"))
+isAbsolute() = autosave.Absolute("src/x.ce", "/home/a") == "/home/a/src/x.ce" and autosave.Absolute("/x/../y.ce", "/h") == "/y.ce" and
+  autosave.Absolute("./a.ce", "/h/") == "/h/a.ce"
+
+isNothingWaits() = value.IsMissing(autosave.Wake(fileState("one\n")))
+isChangeWaitsForAPause() = autosave.Wake(typed) == autosave.Delay() and autosave.Wake(stillFor(2.0, typed)) == autosave.Delay() - 2.0 and
+  autosave.Wake(stillFor(9.0, typed)) == 0.0
+isManyChangesWaitForAPause() = (s -> autosave.Wake(s) == autosave.Delay() and value.IsMissing(dict.GetOr("AutosavedAt", missing, autosave.Idle(s).Buffers[1])))(
+  press.Press([str.Repeat(1000, "x")], fileState("")))
+isUndoneWaitsForNothing() = value.IsMissing(autosave.Wake(press.Press(["C-/"], typed)))
+isNoFileWaitsForNothing() = value.IsMissing(autosave.Wake(press.Press(["x"], (s -> dict.Put("Config", () -> autosave.Hooked(emacs.Config(emacs.Keys)), s))(view.Start(
+  [text.Of("", missing)], look, cell, 800, 600)))))
+isBeforeAPauseWritesNothing() = value.IsMissing(dict.GetOr("AutosavedAt", missing, autosave.Idle(stillFor(1.0, typed)).Buffers[1]))
+isHooks() = (c -> value.IsSome(c.Idle) and value.IsSome(c.Wake) and value.IsSome(c.Settle) and value.IsSome(c.Saved) and value.IsSome(c.Closing) and
+  c.Commands()["RecoverThisFile"] == autosave.RecoverThisFile)(autosave.Hooked(emacs.Config(emacs.Keys)))
+isHooksKeepTheConfigs() = (c -> c.Commands()["Mine"] == 1 and c.Wake(fileState("")) == 0.25)(autosave.Hooked({Commands: () -> {Mine: 1}, Wake: s -> 0.25}))
+isRecoverNeedsAFile() = autosave.RecoverThisFile((s -> dict.Put("Config", () -> autosave.Hooked(emacs.Config(emacs.Keys)), s))(view.Start([text.Of("", missing)], look,
+  cell, 800, 600))).Message == "This buffer isn't a file."

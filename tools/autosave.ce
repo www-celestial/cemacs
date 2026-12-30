@@ -1,0 +1,16 @@
+(** The writer of an auto-save, run by src/autosave in a process of its own, which a fiber of the editor waits for: so the editor never waits for the disk,
+    and a key that comes during a write runs at once. The text comes on the standard input, the path of the auto-save is the first argument, and
+    autosave.Write puts it there through a new file, on the disk before it takes the name. Nothing is printed when it went well; else the error, and
+    the exit code 1. src/autosave runs it as cesia run --allow read=FOLDER,write=FOLDER tools/autosave.ce PATH, FOLDER the folder of the auto-saves. *)
+use src/autosave
+use std/io
+use std/result
+use std/sys
+use std/value
+
+words = sys.ReadInput()
+wrote = if result.IsErr(words) words else autosave.Write(sys.Args[1], words.Value) end
+if result.IsErr(wrote)
+  io.Print(if value.IsText(wrote.Error) wrote.Error else wrote.Error.Message end)
+  sys.Exit(1)
+end

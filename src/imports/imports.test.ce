@@ -1,0 +1,56 @@
+(** Tests of the index of names and of C-c c u: run with cesia test . tools/index.ce runs in tests/index.ce. *)
+use src/imports
+use core/complete
+use core/text
+use core/view
+use src/rope
+use src/ui
+use std/fiber
+use std/json
+use std/list
+use std/result
+use std/value
+
+look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
+cell = {Width: 8, Height: 19}
+stateOf(words) = view.Start([text.Of(words, "a.ce")], look, cell, 800, 600)
+
+defn indexed(words, entries)
+  (** A state whose making of the index has ended with what tools/index.ce wrote for these entries. *)
+  s = stateOf(words)
+  ch = fiber.Channel()
+  fiber.Send(result.Ok({Code: 0, Out: json.Text({Root: "/p", Entries: entries}), Err: ""}), ch)
+  s.Indexing = {Root: "/p", Channel: ch}
+  imports.Finished(s)
+end
+
+table = {Name: "Table", Path: "src/web", Doc: "A table.", File: "src/web/table.ce"}
+isIndexTaken() = imports.IndexOf(indexed("x", [table])).Root == "/p" and value.Equal(imports.IndexOf(indexed("x", [table])).Keys, ["table"])
+isIndexingEnds() = value.IsMissing(indexed("x", [table]).Indexing)
+isNoIndexBefore() = value.IsMissing(imports.IndexOf(stateOf("x")))
+
+defn failed(given)
+  (** A state whose making of the index ended as given. *)
+  s = stateOf("x")
+  ch = fiber.Channel()
+  fiber.Send(given, ch)
+  s.Indexing = {Root: "/p", Channel: ch}
+  imports.Finished(s)
+end
+isFailedDropped() = value.IsMissing(imports.IndexOf(failed(result.Ok({Code: 1, Out: "", Err: "no"})))) and value.IsMissing(imports.IndexOf(failed(result.Err("gone"))))
+isRootOfNone() = imports.RootOf("/") == ""
+
+(* C-c c u, from marks that a check gave for the text as it is. *)
+defn checked(words, messages)
+  (** A state of a.ce whose check found these warnings, for the text as it is. *)
+  s = stateOf(words)
+  b = text.WithMarks([{Line: 1, Column: 0, End: 1, Severity: "warning", Message: m, Hint: missing} for m in messages], s.Buffers[1])
+  b.Checked = b.Version
+  s.Buffers[1] = b
+  s
+end
+isUnusedTakenOut() = rope.Text(imports.Unused(checked("use std/text {Lower, Upper}\nUpper(s)", ["Lower is imported and never read."])).Buffers[1].Rope) == "use std/text {Upper}\nUpper(s)"
+isUnusedSays() = imports.Unused(checked("use std/text {Lower}\nx = 1", ["Lower is imported and never read."])).Message == "Unused imports taken out: Lower."
+isUnusedNone() = imports.Unused(checked("use std/text {Upper}\nUpper(s)", ["Name \"x\" doesn't exist."])).Message == "No import is unused."
+isUnusedKey() = imports.Keys()["C-c c u"] == imports.Unused
+isEntryChecked() = value.Len(imports.IndexOf(indexed("x", [table, {Name: "a b", Path: "src/web", Doc: ""}, {Name: "T", Path: "src/w\neb", Doc: ""}, 3])).Entries) == 1

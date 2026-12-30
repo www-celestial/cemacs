@@ -1,0 +1,36 @@
+(** Auto-save as src/cemacs.ce adds it, the package of src/autosave loaded at its first use rather than at each start: at the first tick after a file is
+    open, which this asks for at once, after the first frame; auto-save then looks whether the file has an auto-save newer than it, and writes the files
+    changed at each pause. RecoverThisFile, for M-x, is there by keys.Later. A start with no file reads none of its 280 lines, and a start with one reads
+    them after its first frame. See commands.LaterHooks and keys.Later, the mechanism. *)
+use core/commands
+use core/keys
+use core/lists
+use src/autosave
+use std/dict
+use std/list
+use std/value
+
+defn Hooked(config)
+  (** A config with the hooks of auto-save, those of autosave.Hooked once its package loads, see needs and wakes, and RecoverThisFile among its Commands,
+      by keys.Later. *)
+  c = commands.LaterHooks(config, "autosave", needs, h -> autosave.Hooked(h), wakes = wakes)
+  named = dict.GetOr("Commands", () -> dict.Dict(), config)
+  c.Commands = () -> dict.Put("RecoverThisFile", keys.Later("autosave.RecoverThisFile", s -> autosave.RecoverThisFile(s)), named())
+  c
+end
+
+(** Is a file open: a buffer that isn't a list and has a path, as auto-save writes? *)
+fileOpen(state) = list.Any([not lists.IsList(b) and value.IsText(b.Path) for b in state.Buffers])
+
+(** Does auto-save need its package at a hook of commands.LaterHooks: at a tick once a file is open. A buffer of no file never does.
+
+      needs("Idle", {Buffers: [{Path: "/f/a.ce"}]}) --> true
+      needs("Settle", {Buffers: [{Path: "/f/a.ce"}]}) --> false
+      needs("Idle", {Buffers: [{Path: missing}]}) --> false *)
+needs(hook, state) = hook == "Idle" and fileOpen(state)
+
+(** The wait of auto-save before its package loads: a tick at once while a file is open, after the frame of the event that opened it.
+
+      wakes({Buffers: [{Path: "/f/a.ce"}]}) --> 0.0
+      wakes({Buffers: [{Path: missing}]}) --> missing *)
+wakes(state) = if fileOpen(state) 0.0 else missing end

@@ -93,6 +93,7 @@ terminal.
 Voici `src/cemacs.ce`, sans ses commentaires :
 
 ```cesia norun
+use src/autosavehooks
 use src/buffers
 use src/check
 use src/emacs
@@ -103,17 +104,19 @@ use src/ide
 use src/notebook
 use src/output
 use src/project
+use src/replacekeys
 use src/scratch
 use src/start
+use src/tab
 use user/config as user
 use std/dict
 use std/io
 
-Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), buffers.Keys()), folders.Keys()), project.Keys()),
-  check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), help.Keys()), start.Keys())
+Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(emacs.Keys(), replacekeys.Keys()), buffers.Keys()), folders.Keys()),
+  project.Keys()), check.Keys()), output.Keys()), notebook.Keys()), ide.Keys()), help.Keys()), start.Keys()), tab.Keys())
 
 defn Config()
-  c = user.Changed(start.Hooked(scratch.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))
+  c = user.Changed(start.Hooked(autosavehooks.Hooked(scratch.Hooked(tab.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))))
   keys = c.Keys
   c.Keys = () -> help.WithHelp(keys())
   c
@@ -125,8 +128,8 @@ io.Print(editor.Start(Config))
 [dict.Merge] donne le dernier mot aux touches de son second argument : pour une touche présente dans deux apps, c'est la
 plus tardive qui gagne. `use user/config as user` charge votre config, comme le package nommé ici `user`, et `Config`
 donne à son `Changed` la config de Cemacs : les touches des apps, les réglages et les touches de [src/emacs] et les hooks
-de [check.Hooked], [folders.Hooked], [notebook.Hooked], [ide.Hooked], [scratch.Hooked] et [start.Hooked], chacun
-par-dessus le précédent. Après votre `Changed`, [help.WithHelp] ajoute `?` après chaque prefix key des touches qu'il a rendues,
+de [check.Hooked], [folders.Hooked], [notebook.Hooked], [ide.Hooked], [tab.Hooked], [scratch.Hooked],
+[autosavehooks.Hooked] et [start.Hooked], chacun par-dessus le précédent. Après votre `Changed`, [help.WithHelp] ajoute `?` après chaque prefix key des touches qu'il a rendues,
 les vôtres comprises, ce qui liste les touches qui la suivent.
 
 Cesia s'arrête quand un dossier que `cesia.toml` nomme parmi ceux du code manque, et `cesia.toml` nomme `user`. Dans un

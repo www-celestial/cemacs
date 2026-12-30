@@ -1,0 +1,59 @@
+(** Keys during an auto-save: how long a key typed at the tick that starts the auto-save of a file waits, and the slowest of the keys typed while it is
+    being written. Each run opens FILE as the buffer of a file, changes it, and gives the tick of the pause; then a key, and keys with a tick between
+    them, as the editor gives them, until the auto-save is on the disk and 20 keys at least. Run it from the root of cemacs:
+
+      cesia run --allow read,write,exec=cesia,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" bench/autosave-keys.ce FILE FOLDER RUNS
+
+    FOLDER is where the auto-saves go, on the disk to measure. One line per run: the tick, the first key after it from the start of the tick, the slowest
+    key after, the keys typed, and the time until the auto-save is on the disk, in ms. *)
+use core/commands
+use core/press
+use core/text
+use core/view
+use src/autosave
+use src/emacs
+use src/ui
+use std/dict
+use std/io
+use std/list
+use std/math
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+file = sys.Args[1]
+folder = sys.Args[2]
+runs = if value.Len(sys.Args) >= 3 str.Number(sys.Args[3]) else 11 end
+words = result.Unwrap(sys.Read(file))
+look = ui.Look(ui.Dark, (w, f) -> value.Len(w) * 8, 19)
+config = () -> dict.Put("AutosaveFolder", () -> folder, autosave.Hooked(emacs.Config(emacs.Keys)))
+ms(seconds) = math.Round(seconds * 100000.0) / 100.0   (** Seconds in ms, to the hundredth. *)
+writing(state) = value.IsSome(dict.GetOr("AutosaveWriting", missing, state))
+
+for run in 1..runs
+  s = view.Start([text.Of(words, "/bench/autosave-keys/$run.ce")], look, {Width: 8, Height: 19}, 1280, 720)
+  s.Config = config
+  s.Home = sys.Env("PWD")
+  s = press.Press(["x"], s)
+  s.Still = autosave.Delay()
+  started = sys.Now()
+  s = config().Idle(s)
+  ticked = sys.Now()
+  s = press.Press(["y"], s)
+  first = sys.Now()
+  slowest = 0.0
+  keys = 0
+  while keys < 20 or (writing(s) and keys < 5000)
+    at = sys.Now()
+    s = config().Idle(dict.Put("Still", 0.0, press.Press(["z"], s)))
+    slowest = list.Max(slowest, sys.Now() - at)
+    keys += 1
+  end
+  while writing(s)
+    sys.Sleep(0.001)
+    s = config().Idle(s)
+  end
+  io.Print("tick $(ms(ticked - started)) first $(ms(first - started)) slowest $(ms(slowest)) keys $keys written $(ms(sys.Now() - started))")
+  _ = sys.Remove("$folder/$(autosave.NameOf("/bench/autosave-keys/$run.ce"))")
+end

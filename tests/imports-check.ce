@@ -1,0 +1,116 @@
+(** Checks of src/imports against its real program, tools/index.ce, run by cesia, in a project made in the folder the script runs from, a new one: the
+    index made in the background and kept, then read again from the folder of caches, Tab that imports a name of the project, a file saved that changes
+    the index, and C-c c u with the check of cesia. It is a script, not a test file: it needs permissions. tests/run.sh runs it from a new folder, with
+    cesia run --allow read,write,exec=cesia,env=PWD,env=HOME, HOME a new folder, whose .cache/cemacs the index is kept in, and the folder of
+    Cemacs as its argument. It prints ok at the end and stops at the first failure. *)
+use src/emacs
+use src/imports
+use src/tab
+use src/rope
+use src/ui
+use core/commands
+use core/press
+use core/text
+use core/view
+use std/bug
+use std/dict
+use std/io
+use std/list
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+defn expect(condition, words)
+  (** Stops the script with the words if the condition is false. *)
+  if not condition
+    bug.Panic("FAILED: $words")
+  end
+end
+
+look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
+cell = {Width: 8, Height: 19}
+keysOf() = dict.Merge(emacs.Keys(), tab.Keys())
+here(state) = state.Buffers[state.Current]
+textOf(state) = rope.Text(here(state).Rope)
+
+defn indexed(state)
+  (** The state after ticks, until the index is made, after the pause it waits for, or 60 seconds have gone. *)
+  s = commands.Update({Kind: "tick", Seconds: 0.02}, state)
+  waited = 0.0
+  while value.IsMissing(imports.IndexOf(s)) and waited < 60.0
+    sys.Sleep(0.02)
+    waited += 0.02
+    s = commands.Update({Kind: "tick", Seconds: 0.02}, s)
+  end
+  expect(value.IsSome(imports.IndexOf(s)), "an index within 60 seconds")
+  s
+end
+
+defn opened(path)
+  (** The editor with a file of the project open, the keys of Emacs and of src/imports and its hooks, as src/cemacs.ce adds them through src/tab: the
+      package loads at the first pause in a file of Cesia. *)
+  s = view.Start([text.Of("", missing)], look, cell, 800, 600)
+  s.Config = () -> tab.Hooked(emacs.Config(keysOf))
+  s.Home = sys.Args[1]
+  commands.OpenFile(path, s)
+end
+
+result.Unwrap(sys.Mkdir("src/web"))
+result.Unwrap(sys.Mkdir("src/app"))
+result.Unwrap(sys.Write("cesia.toml", "[project]\nname = \"p\"\nsrc = [\"src\"]\n"))
+result.Unwrap(sys.Write("src/web/web.ce", "(** Components. *)\n\nTable(rows) = rows   (** A table of rows under a header. *)\n\nStack(items) = items   (** Items one above the other. *)\n"))
+result.Unwrap(sys.Write("src/app/app.ce", "use src/web {Stack}\n\nMain() = Stack([])   (** The page. *)\n"))
+
+(* The editor sleeps until the index is due: a tick asked at the pause of the check after a file of Cesia opens, none for a buffer of no file. *)
+expect(imports.Wake(0.5, opened("src/app/app.ce")) == 0.5, "a tick asked for the index of a file of Cesia, at the pause")
+expect(value.IsMissing(imports.Wake(0.5, view.Start([text.Of("", missing)], look, cell, 800, 600))), "no tick for a buffer of no file")
+expect(opened("src/app/app.ce").Config().Wake(opened("src/app/app.ce")) == 0.5 and not dict.Has("Later", opened("src/app/app.ce")),
+  "before its package loads, the same tick, asked by src/tab")
+
+(* The index, made in the background by tools/index.ce: the names of the project and of std/. *)
+started = sys.Now()
+s = indexed(opened("src/app/app.ce"))
+first = sys.Now() - started
+expect("imports" in s.Later, "the first pause in a file of Cesia loads src/imports")
+index = imports.IndexOf(s)
+expect(index.Root == sys.Env("PWD"), "the root of the project: $(index.Root)")
+expect(list.Any([e.Name == "Table" and e.Path == "src/web" and e.Doc == "A table of rows under a header." for e in index.Entries]), "Table of src/web in the index")
+expect(list.Any([e.Name == "Concat" and e.Path == "std/list" for e in index.Entries]), "Concat of std/list in the index")
+expect(list.Any([e.Name == "Main" and e.Path == "src/app" for e in index.Entries]), "Main of the file's own package in the index")
+
+(* Read again from the folder of caches: the part of std/ is not made again. *)
+started = sys.Now()
+again = indexed(opened("src/app/app.ce"))
+second = sys.Now() - started
+expect(value.Len(imports.IndexOf(again).Entries) == value.Len(index.Entries), "the same index from the cache")
+kept = sys.List("$(sys.Env("HOME"))/.cache/cemacs")
+expect(result.IsOk(kept) and value.Len(kept.Value) == 1, "one file in the folder of caches")
+
+(* Tab after Ta: Table of src/web, the package the file uses, first, and taking it adds it to the braces. *)
+s = press.Press(["M->", "\nTa", "tab"], s)
+c = s.Completion
+expect(c.Words[1] == "Table" and c.From[1].Path == "src/web", "Table of src/web offered first: $(c.Words)")
+s = press.Press(["tab"], s)
+expect(list.First(str.Lines(textOf(s))) == "use src/web {Stack, Table}", "Table imported: $(textOf(s))")
+
+(* A file saved changes the index: a new name of src/web is offered. *)
+w = opened("src/web/web.ce")
+w.Index = imports.IndexOf(s)
+w = press.Press(["M->", "\nText(t) = t   (** A line of text. *)\n", "C-x", "C-s"], w)
+waited = 0.0
+while value.IsSome(dict.GetOr("IndexStale", missing, w)) and waited < 10.0
+  sys.Sleep(0.02)
+  waited += 0.02
+  w = commands.Update({Kind: "tick", Seconds: 0.02}, w)
+end
+expect(list.Any([e.Name == "Text" and e.Path == "src/web" and e.Doc == "A line of text." for e in imports.IndexOf(w).Entries]), "Text in the index after the save: $(w.Message)")
+
+(* C-c c u: the check of cesia says Stack is never read once Main doesn't call it. *)
+result.Unwrap(sys.Write("src/app/unused.ce", "use src/web {Stack, Table}\n\nPage() = Table([])   (** A page. *)\n"))
+u = press.Press(["C-c", "c", "u"], opened("src/app/unused.ce"))
+expect(list.First(str.Lines(textOf(u))) == "use src/web {Table}", "Stack taken out: $(textOf(u))")
+expect(u.Message == "Unused imports taken out: Stack.", "it says so: $(u.Message)")
+
+io.Print("index made in $(first) s, read again in $(second) s")
+io.Print("ok")

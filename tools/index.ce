@@ -1,0 +1,110 @@
+(** The program that makes the index of names that Tab offers: every public name of std/ and of the packages of a project, its source folders and
+    its deps/, each {Name, Path, Doc, File}, Path the package that gives it as a use names it, Doc the first line of its documentation, File the file
+    that defines it, for a file of the project's own folders, which the editor reads again when it is saved. src/imports runs it from a fiber at the
+    first pause in a file of Cesia, as cesia run --allow read,write=CACHE tools/index.ce, the question {Root, Cache} in JSON on its input, and reads
+    the answer on its output, one line of JSON. std/ and deps/ change only with Cesia and cesia.lock, so their part is kept in the folder Cache, under a
+    fingerprint of the binary of Cesia, the root and the lock, and read from there in a few ms; the files of the source folders are read each time. *)
+use core/offer
+use std/cesia
+use std/io
+use std/json
+use std/list
+use std/regex
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+defn stdEntries()
+  (** The public names of the packages of std/: the first line of a documentation of std/ is the call, then a blank line, then what it does. *)
+  out = []
+  for m in cesia.DocNames()
+    if str.StartsWith("std/", m)
+      for n in cesia.DocNames(m)
+        parts = str.Split(".", n)
+        if value.Len(parts) == 2
+          lines = str.Lines(cesia.Doc(n))
+          out = list.Append({Name: parts[2], Path: m, Doc: if value.Len(lines) > 2 str.Trim(lines[3]) else "" end, File: ""}, out)
+        end
+      end
+    end
+  end
+  out
+end
+
+defn folderEntries(root, dir)
+  (** The public names of the files of Cesia under a folder of root, each folder a package, its tests, dot folders and _build left out. *)
+  listed = sys.List("$root/$dir")
+  if result.IsErr(listed)
+    return []
+  end
+  out = []
+  for name in list.Sort(listed.Value)
+    path = "$dir/$name"
+    stat = sys.Stat("$root/$path")
+    (* A folder whose name no use can write, as one with a space, is no package. *)
+    skipped = str.StartsWith(".", name) or name == "_build" or result.IsErr(stat) or stat.Value.IsLink or not regex.Test("^[A-Za-z0-9._-]+$", name)
+    if not skipped and stat.Value.IsDir
+      out = list.Concat(out, folderEntries(root, path))
+    else if not skipped and str.EndsWith(".ce", name) and not str.EndsWith(".test.ce", name)
+      words = sys.Read("$root/$path")
+      if result.IsOk(words)
+        out = list.Concat(out, offer.Defined(path, words.Value))
+      end
+    end
+  end
+  out
+end
+
+defn sources(root)
+  (** The source folders of a project, as the [project] src of its cesia.toml lists them: src unless it says otherwise. *)
+  words = sys.Read("$root/cesia.toml")
+  tables = if result.IsOk(words) cesia.Toml(words.Value) else result.Err("") end
+  if result.IsOk(tables)
+    for t in tables.Value
+      if value.Equal(t.Path, ["project"])
+        for e in t.Entries
+          if e.Key == "src" and value.IsArray(e.Value)
+            return e.Value
+          end
+        end
+      end
+    end
+  end
+  ["src"]
+end
+
+defn kept(root, cache)
+  (** The names of std/ and deps/, from the file of the cache that a fingerprint of the binary of Cesia, its date, the root and cesia.lock names, or
+      read and written there. *)
+  lock = sys.Read("$root/cesia.lock")
+  binary = sys.Stat(cesia.Binary())
+  key = cesia.Fingerprint("$(cesia.Binary())\n$(if result.IsOk(binary) binary.Value.Modified else 0 end)\n$root\n$(if result.IsOk(lock) lock.Value else "" end)")
+  file = "$cache/names-$(str.Slice(9, 40, key)).json"
+  old = sys.Read(file)
+  if result.IsOk(old)
+    parsed = json.Parse(old.Value)
+    if result.IsOk(parsed) and value.IsArray(parsed.Value)
+      return parsed.Value
+    end
+  end
+  made = list.Concat(stdEntries(), if root == "" [] else folderEntries(root, "deps") end)
+  if result.IsOk(sys.Mkdir(cache))
+    _ = sys.Write(file, json.Text(made))
+  end
+  made
+end
+
+defn main()
+  (** The index of the project of the question, {Root, Entries}, or an Error that says why there is none. *)
+  read = sys.ReadInput()
+  q = if result.IsOk(read) json.Parse(read.Value) else result.Err("") end
+  if result.IsErr(q) or not value.IsDict(q.Value)
+    return {Error: "The question isn't JSON."}
+  end
+  root = q.Value["Root"]
+  own = if root == "" [] else list.Flatten([folderEntries(root, s) for s in sources(root)]) end
+  {Root: root, Entries: list.Concat(own, kept(root, q.Value["Cache"]))}
+end
+
+io.Print(json.Text(main()))

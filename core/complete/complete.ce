@@ -65,7 +65,7 @@ end
 (** Does word start with prefix, the case of the letters A to Z set aside with fold? *)
 starts(prefix, word, fold) = if fold str.StartsWith(prefix, str.Lower(word)) else str.StartsWith(prefix, word) end
 
-defn near(prefix, fold, b)
+defn Near(prefix, fold, b)
   (** The words of a buffer longer than prefix that start with it, read Reach() bytes around its cursor, the nearest to the cursor first, each once.
       Each place where prefix starts a word is found by text.ByteFind, natively, and a dictionary keeps the least distance of each word. *)
   at = text.ByteOf(b.Cursor, b)
@@ -106,7 +106,7 @@ defn Words(prefix, fold, b, others, names)
         Words("pr", true, text.Of("print Prime prefix", missing), [], ["Print"]) --> ["print", "Prime", "prefix", "Print"] *)
   seen = dict.Dict()
   out = []
-  for group in list.Concat([near(prefix, fold, b)], list.Concat([near(prefix, fold, o) for o in others], [names]))
+  for group in list.Concat([Near(prefix, fold, b)], list.Concat([Near(prefix, fold, o) for o in others], [names]))
     for w in group
       if value.Len(out) == Most()
         return out
@@ -148,29 +148,60 @@ defn namesBefore(words)
 end
 
 defn TopOf(b)
-  (** The top of a buffer, where its use lines are: {Uses, Code}, Uses each {Line, Name, Path} as the parser reads them, the name the code gives the
-      package and its path; Code the first line that is none of them, nor blank, nor a comment, which a use without others goes above. At most
-      TopLines() lines are read.
+  (** The top of a buffer, where its use lines are: {Uses, Code}, Uses each {Line, Last, Name, Path, Imports} as the parser reads them: the lines where
+      it starts and ends, a use whose braces go on over lines, the name the code gives the package, its path, and the names its braces import, each
+      {Name, Orig}, B as C being {Name: "C", Orig: "B"}; Code the first line that is none of them, nor blank, nor a comment, which a use without others
+      goes above. At most TopLines() lines are read, and the uses are read at once: Tab asks this at each completion.
 
-        TopOf(text.Of("(* a *)\nuse std/io\n\nx = 1", "a.ce")).Code --> 4 *)
-  uses = []
+        TopOf(text.Of("(* a *)\nuse std/io\n\nx = 1", "a.ce")).Code --> 4
+        TopOf(text.Of("use std/text {Upper,\n  Lower as L}", "a.ce")).Uses[1].Imports[2] --> {Name: "L", Orig: "Lower"} *)
+  found = []
   st = color.FirstState
   last = list.Min(rope.LineCount(b.Rope), TopLines())
-  for k in 1..last
+  code = last + 1
+  k = 1
+  while k <= last and code > last
     words = rope.Line(k, b.Rope)
     t = str.Trim(words)
     inCode = color.IsCode(st)
     if inCode and str.StartsWith("use ", t)
-      read = cesia.Definitions(t)
-      if result.IsOk(read)
-        uses = list.Concat(uses, [{Line: k, Name: d.Name, Path: d.Signature} for d in read.Value if d.Kind == "use"])
+      first = k
+      while str.Contains("{", t) and not str.Contains("}", t) and k < last
+        st = color.StateAfter(words, st)
+        k += 1
+        words = rope.Line(k, b.Rope)
+        t = "$t $(str.Trim(words))"
       end
+      found = list.Append({Line: first, Last: k, Text: t}, found)
     else if inCode and t != "" and not str.StartsWith("(*", t)
-      return {Uses: uses, Code: k}
+      code = k
     end
     st = color.StateAfter(words, st)
+    k += 1
   end
-  {Uses: uses, Code: last + 1}
+  {Uses: usesOf(found), Code: code, Text: rope.Slice(0, rope.LineEnd(list.Min(code, rope.LineCount(b.Rope)), b.Rope), b.Rope)}
+end
+
+defn usesOf(found)
+  (** The uses of the lines found at the top, each {Line, Last, Text}, read by one cesia.Definitions, or one by one when they don't read together, as
+      while one is being typed: a use that doesn't read gives nothing. *)
+  if value.Len(found) == 0
+    return []
+  end
+  read = cesia.Definitions(str.Join("\n", [f.Text for f in found]))
+  if result.IsErr(read)
+    return if value.Len(found) == 1 [] else list.Flatten([usesOf([f]) for f in found]) end
+  end
+  out = []
+  for d in read.Value
+    if d.Kind == "use"
+      f = found[d.Line]
+      out = list.Append({Line: f.Line, Last: f.Last, Name: d.Name, Path: d.Signature, Imports: []}, out)
+    else if d.Kind == "import" and value.Len(out) > 0
+      out[value.Len(out)].Imports = list.Append({Name: d.Name, Orig: list.Last(str.Split(".", d.Signature))}, out[value.Len(out)].Imports)
+    end
+  end
+  out
 end
 
 defn UseFor(b)
@@ -218,10 +249,12 @@ defn WithUse(b)
   text.JoinSteps(text.Place(c.Line + added, c.Column, done))
 end
 
+Keywords() = [w for w in cesia.Keywords() if nameByte(str.Byte(1, w))]   (** The keywords of Cesia that are words, as defn and match. *)
+
 defn Names()
   (** The names of Cesia for completion: its keywords, then the public names of the modules of its standard library without their module, as
       Concat for list.Concat, in order, each once. Reading them takes about 10 ms, so the editor reads them at its first completion and keeps them. *)
-  keywords = [w for w in cesia.Keywords() if nameByte(str.Byte(1, w))]
+  keywords = Keywords()
   names = list.Flatten([[list.Last(str.Split(".", n)) for n in cesia.DocNames(m)] for m in cesia.DocNames() if str.StartsWith("std/", m)])
   list.Unique(list.Concat(keywords, list.Sort(names)))
 end

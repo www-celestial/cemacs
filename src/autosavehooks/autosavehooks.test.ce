@@ -1,0 +1,27 @@
+(** Tests of auto-save as src/cemacs.ce adds it, its package loaded at its first use: run with cesia test src. What it writes and recovers on the disk,
+    through these hooks too, is in tests/autosave-check.ce. *)
+use core/keys
+use core/press
+use core/text
+use core/view
+use src/autosave
+use src/emacs
+use src/ui
+use std/dict
+use std/value
+
+cell = {Width: 8, Height: 19}
+look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
+(** The config with these hooks, and no folder of auto-saves, as for a person with no folder of data: these tests touch no file. *)
+config = () -> dict.Put("AutosaveFolder", () -> missing, Hooked(emacs.Config(emacs.Keys)))
+stateOf(path) = dict.Put("Config", config, view.Start([text.Of("one\n", path)], look, cell, 800, 600))
+
+(** With no file, nothing waits and a tick loads nothing. *)
+isNoFileNothing() = value.IsMissing(config().Wake(stateOf(missing))) and not dict.Has("Later", config().Idle(stateOf(missing)))
+(** With a file, a tick at once, after the first frame; it loads auto-save, which looks at the file at once. *)
+isFileTickAtOnce() = config().Wake(stateOf("/f/a.ce")) == 0.0
+isFirstTickLoads() = (s -> "autosave" in s.Later and dict.Has("AutosaveLooked", s.Buffers[1]))(config().Idle(stateOf("/f/a.ce")))
+(** Once loaded, a change waits for the pause of auto-save, as autosave.Wake asks. *)
+isThenAutosaveWaits() = config().Wake(press.Press(["x"], config().Idle(stateOf("/f/a.ce")))) == autosave.Delay()
+(** RecoverThisFile is among the commands of M-x by its name, whatever loaded. *)
+isRecoverNamed() = keys.Documented(config().Commands()["RecoverThisFile"]) == "autosave.RecoverThisFile"
