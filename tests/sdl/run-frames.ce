@@ -1,0 +1,53 @@
+(** A moving program draws a frame only when its commands change, after an event about the window, or after ShowImage; the other passes only make
+    the view, and wait in SDL for the time of a frame, so that the loop doesn't spin. *)
+use tests/sdl/probe
+use std/c
+use src/sdl
+use std/sys
+use std/fiber
+use std/io
+use std/result
+
+(** How many frames the window drew: sdl counts them in its memory, which every copy of the window shares. *)
+draws(w) = c.Get("i64", 8, w.Objects)
+
+defn ticked(state, picture, w)
+  (** One tick: one less to go, and at 5 the pixels of the image sent again, which changes no command. The time of the first tick and of the last. *)
+  if state.Left == 5
+    sdl.ShowImage(picture, w)
+  end
+  now = sys.Now()
+  {Left: state.Left - 1, Began: if state.Left == 12 now else state.Began end, Ended: now}
+end
+
+(** The same commands but for the color of the clear, which changes once the state is under 9. *)
+viewed(state, picture) = [{Kind: "clear", Color: if state.Left > 8 0x000000 else 0x101010 end}, {Kind: "image", Image: picture, X: 10, Y: 10, Width: 4, Height: 4}]
+
+defn later()
+  sys.Sleep(0.6)
+  probe.PushQuit()
+end
+
+defn check()
+  opened = sdl.Open("test", 320, 200, "../../fonts/JetBrainsMono-Regular.ttf")?
+  made = sdl.Image(4, 4, opened)?
+  w = made.Window
+  picture = made.Image
+  update = (event, state) -> match event
+    {Kind: "quit"} -> missing
+    {Kind: "tick"} -> ticked(state, picture, w)
+    else -> state
+  end
+  before = draws(w)
+  fiber.Spawn(later)
+  last = sdl.Run({Left: 12, Began: 0.0, Ended: 0.0}, update, s -> viewed(s, picture), w, moving = s -> s.Left > 0)
+  io.Print("left $(last.Left)")
+  (* 1 the first frame, 1 for the events of the window that the dummy driver sends once it shows, 1 when the commands change, at 8, and 1 after
+     the ShowImage of the tick at 5: 4 frames, where a loop that drew at each pass drew 13, the first and one for each of the 12 ticks. *)
+  io.Print("frames $(draws(w) - before)")
+  (* The 8 passes that drew nothing waited in SDL, 16 ms each: the 12 ticks take more than 0.1 s, where a loop that spins takes a few ms. *)
+  io.Print("waited $(last.Ended - last.Began > 0.1)")
+  result.Ok("ran")
+end
+
+io.Print(check())

@@ -101,6 +101,17 @@ Voici les messages des commandes, dans l'ordre des chapitres. Un message reste j
 | `Can't run git: no such file or directory.` | `git` n'est pas dans le `PATH` : installez-le |
 | `git ls-files failed: REASON` | Git a trouvé le dépôt mais n'a pas pu le lister ; REASON, ce sont les mots de Git lui-même |
 
+### L'écran de démarrage et les fichiers récents
+
+| Message | Ce qui s'est passé, et que faire |
+|---|---|
+| `KEY: nothing here. Press the key at the left of a line, or Enter on it.` | une touche sur l'[écran de démarrage](first-steps.md#lécran-de-démarrage) qu'aucune ligne n'a (rien ici : tapez la touche à gauche d'une ligne, ou Enter dessus) |
+| `Press the key at the left of a line, or Enter on it.` | Enter ou un clic sur une ligne de l'écran de démarrage qui ne lance rien, comme la bannière |
+| `No recent file yet: each file you open is kept here.` | `C-c f r`, ou `r`, avant qu'aucun fichier ait été ouvert, ou quand aucun n'est encore là (pas encore de fichier récent) |
+| `No recent project yet: the Git repository of each file you open is kept here.` | `C-x p p`, ou `p`, avant qu'aucun fichier d'un dépôt Git ait été ouvert |
+| `PATH is no longer there.` | un fichier récent déplacé ou supprimé après que la liste l'a montré : rien ne s'ouvre (PATH n'est plus là) |
+| `The recent files can't be kept: REASON` | `recent.txt` n'a pas pu être écrit dans le dossier de vos données ; REASON, ce sont les mots du système. C'est dit une fois, et retenté quand un autre fichier s'ouvre |
+
 ### Chercher dans un projet
 
 | Message | Ce qui s'est passé |

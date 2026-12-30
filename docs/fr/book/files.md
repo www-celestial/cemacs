@@ -671,3 +671,31 @@ quel ordre. Enter ouvre le fichier sous le curseur et ferme la liste.
 La liste est lue une fois, quand elle s'ouvre : un fichier créé après n'y est pas avant un nouveau `C-x p f`. Hors de tout
 dépôt Git, la prompt line dit `FOLDER/ is in no Git repository.` (FOLDER/ n'est dans aucun dépôt Git), et rien ne s'ouvre.
 Cemacs lance Git avec la permission `exec=git` : voir [Installation](install.md#le-lancer).
+
+## Fichiers récents et projets
+
+| Touches | Commande | Ce qu'elle fait |
+|---|---|---|
+| `C-c f r` | [dashboard.RecentFiles] | liste les fichiers que vous avez ouverts en dernier, le dernier d'abord ; taper du texte les filtre, Enter en ouvre un |
+| `C-x p p` | [dashboard.RecentProjects] | liste les projets de ces fichiers ; Enter liste les fichiers de l'un d'eux, comme le fait `C-x p f` |
+| `C-c o s` | [dashboard.StartScreen] | montre l'[écran de démarrage](first-steps.md#lécran-de-démarrage), avec les cinq premiers fichiers récents |
+
+Cemacs note un fichier quand son buffer devient celui que vous modifiez : ouvert, ou retrouvé par `C-x b` ou la liste des
+buffers. Le dernier noté vient en premier, et une liste garde vingt fichiers au plus ; le projet d'un fichier est le dossier
+au-dessus de lui qui contient un `.git`, un dossier ou le fichier d'un worktree de Git (une copie de travail de plus d'un même
+dépôt), comme Git trouve la racine d'un dépôt, et vingt projets sont gardés aussi. `C-x p p` est la touche du
+`project-switch-project` d'Emacs.
+
+Les listes sont gardées dans le dossier de vos données, `~/.local/share/cemacs/recent.txt`, ou `$XDG_DATA_HOME/cemacs/`
+quand cette variable est posée, à côté du texte de `*scratch*` : un texte d'une ligne par entrée, `file PATH` ou
+`project ROOT`. Elles sont écrites une seconde après votre dernière touche et quand Cemacs se termine, comme l'écrit un
+enregistrement, par un nouveau fichier renommé par-dessus l'ancien, dans un dossier qui n'est qu'à vous ; et fusionnées avec
+ce qu'un autre Cemacs y a écrit entre-temps, ses fichiers après les vôtres. Un démarrage n'écrit rien tant qu'aucun fichier
+ne s'ouvre.
+
+Le fichier est lu une fois : à un démarrage qui montre l'écran de démarrage, sinon au premier `C-c f r` ou `C-x p p`. Une
+ligne qui n'est d'aucun des deux genres, un chemin qui ne part pas de la racine ou qui contient un caractère de contrôle, et
+un fichier de plus de 64 Kio sont laissés de côté : un fichier abîmé à la main ne coûte rien et ne montre rien de faux. Un
+fichier ou un projet qui n'est plus là n'est pas listé, et un qui est parti entre la liste et Enter donne un message, pas un
+nouveau fichier vide. Rien dans le fichier ne s'exécute jamais : ses chemins sont affichés, et ouverts comme fichiers ou
+comme projets quand vous le demandez.

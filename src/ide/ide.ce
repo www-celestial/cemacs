@@ -775,18 +775,25 @@ defn Idle(delay, state)
   askName("signature", s)
 end
 
-(** Do the questions need ticks: one waits for its answer, from a program or from the names, or the shell is busy? *)
+(** Do the questions need ticks: one waits for its answer, from a program or from the names, or the shell is busy? Wake tells when. *)
 Moving(state) = not value.IsMissing(asking(state)) or namesWait(state) or shellMoving(state)
 
+(** The seconds until the questions need a tick: commands.PollSeconds() while one waits for its answer, to look for it, or missing. The shell, which
+    writes as it goes, moves instead, a tick at each pass. *)
+Wake(state) = if not value.IsMissing(asking(state)) or namesWait(state) commands.PollSeconds() else missing end
+
 defn Hooked(config)
-  (** A config with the hooks of the questions over those it has: at each tick, its Idle then this one's, after its CheckDelay; it moves while either
-      needs; and Format, which saves a file of Cesia as cesia fmt writes it. *)
+  (** A config with the hooks of the questions over those it has: at each tick, its Idle then this one's, after the CheckDelay of the config the editor
+      runs on, so that one set in user/ counts; it moves while either needs, and wakes at the earlier of the two; and Format, which saves a file of
+      Cesia as cesia fmt writes it. *)
   c = config
   idle = dict.GetOr("Idle", s -> s, config)
   moving = dict.GetOr("Moving", s -> false, config)
-  c.Idle = s -> Idle(config.CheckDelay(), idle(s))
+  wake = dict.GetOr("Wake", s -> missing, config)
+  c.Idle = s -> Idle(commands.Setting("CheckDelay", config.CheckDelay, s), idle(s))
   c.Saved = dict.GetOr("Saved", s -> s, config)
-  c.Moving = s -> moving(s) or Moving(s)
+  c.Moving = s -> moving(s) or shellMoving(s)
+  c.Wake = s -> commands.Earliest(wake(s), Wake(s))
   c.Format = Formatted
   c
 end

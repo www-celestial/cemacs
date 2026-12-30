@@ -105,7 +105,7 @@ defn main()
   state = older(view.Start([text.Of(words, missing)], look, cell, 800, 600))
   state.Window = window
   fiber.Spawn(sending)
-  sdl.Run(commands.Settled(state), update, view.View, window, moving = commands.Moving)
+  sdl.Run(commands.Settled(state), update, view.View, window, moving = commands.Moving, wake = commands.Wake)
   sdl.Close(window)
   result.Ok(missing)
 end

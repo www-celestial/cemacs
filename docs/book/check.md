@@ -63,6 +63,10 @@ due, or else the first buffer that is. So typing never starts a check: a pause d
   of the loop.
 - A result for a text that changed while it ran is dropped, and the next pause asks again.
 - After a save, every Cesia buffer is due again, since another file may use the one just saved.
+- A text that an app keeps with no file of its own, as [*scratch*](first-steps.md#trying-cesia-in-scratch), is checked as the file it is kept in once
+  it changes, or after a save, not as it opens: what it was kept with was checked as it was typed, and a new *scratch* is a
+  line of the day that its tests check. So a start with *scratch* runs no check, and the editor sleeps from its first
+  frame.
 - A check that can't run, because `cesia` isn't on the `PATH` for instance, says `cesia check can't run: REASON` once, and the
   buffer counts as checked, so it isn't asked again until it changes.
 - A buffer of more than [check.CheckLimit] bytes, 1,000,000, is not checked: it counts as checked, with no mark, and its mode
@@ -138,5 +142,7 @@ rope.Text(text.Replaced(text.MarkFix(found).Edits, text.Of("total = 1\nx = totl 
 
 The check needs to hear of time passing and of saves, which only the core sees. It asks for them through three hooks, which
 [check.Hooked] adds to the config of the editor: `Idle(state)` at each tick, `Saved(state)` after each save, and
-`Moving(state)`, which says whether it needs ticks. [Changing Cemacs](customising.md#hooks) tells how an app of your own can
-use them.
+`Wake(state)`, [check.Wake], which says when it needs its next tick: once [emacs.CheckDelay] has passed with no key, then
+every [commands.PollSeconds], a sixtieth of a second, the time of a frame, while `cesia check` runs, to look for its end.
+Between them the editor sleeps: a wait for the check costs no pass of its loop. [Changing Cemacs](customising.md#hooks)
+tells how an app of your own can use them.

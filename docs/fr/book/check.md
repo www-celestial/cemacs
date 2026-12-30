@@ -68,6 +68,10 @@ une vérification : c'est une pause qui la lance.
 - Un résultat pour un texte qui a changé pendant qu'elle tournait est jeté, et la pause suivante redemande.
 - Après un enregistrement, chaque buffer Cesia est de nouveau à vérifier, puisqu'un autre fichier peut employer celui qu'on
   vient d'enregistrer.
+- Un texte qu'une app garde sans fichier à lui, comme [*scratch*](first-steps.md#essayer-cesia-dans-scratch), est vérifié
+  comme le fichier où il est gardé dès qu'il change, ou après un enregistrement, pas à son ouverture : ce avec quoi il a été
+  gardé a été vérifié pendant qu'on le tapait, et un *scratch* neuf est une ligne du jour que ses tests vérifient. Un
+  départ avec *scratch* ne lance donc aucune vérification, et l'éditeur dort dès sa première image.
 - Une vérification qui ne peut pas tourner, parce que `cesia` n'est pas dans le `PATH` par exemple, dit une fois
   `cesia check can't run: REASON` (cesia check ne peut pas tourner : la raison), et le buffer compte comme vérifié : il
   n'est donc pas redemandé avant de changer.
@@ -150,5 +154,8 @@ rope.Text(text.Replaced(text.MarkFix(found).Edits, text.Of("total = 1\nx = totl 
 
 La vérification a besoin d'apprendre que le temps passe et que des enregistrements ont lieu, ce que seul le core voit. Elle
 les demande par trois hooks (des fonctions que le core appelle à des moments donnés), que [check.Hooked] ajoute à la config
-de l'éditeur : `Idle(state)` à chaque tick, `Saved(state)` après chaque enregistrement, et `Moving(state)`, qui dit si elle a
-besoin de ticks. [Modifier Cemacs](customising.md#les-hooks) dit comment une app à vous peut les employer.
+de l'éditeur : `Idle(state)` à chaque tick, `Saved(state)` après chaque enregistrement, et `Wake(state)`, [check.Wake], qui
+dit quand elle a besoin de son prochain tick : une fois passé [emacs.CheckDelay] sans touche, puis chaque
+[commands.PollSeconds], un soixantième de seconde, le temps d'une frame, pendant que `cesia check` tourne, pour voir sa fin.
+Entre les deux, l'éditeur dort : attendre la vérification ne coûte aucun tour de sa boucle. [Modifier
+Cemacs](customising.md#les-hooks) dit comment une app à vous peut les employer.

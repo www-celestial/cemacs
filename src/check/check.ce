@@ -34,10 +34,15 @@ end
     320 MB and a core for over 12 s, for marks no one reads in a file that size. A function: a variable added under --watch is read before it has a value. *)
 CheckLimit() = 1000000
 
-(** Has a Cesia buffer changed since its last check?
+(** Has a Cesia buffer changed since its last check? A text that an app keeps with no file of its own, as *scratch*, is due once it changes, or once a
+    file is saved, not as it opens: what it was kept with was checked as it was typed, and a new *scratch* is a line of the day that its tests check, so
+    a start with *scratch* runs no check.
 
       IsDue(text.Of("", "a.ce")) --> true *)
-IsDue(b) = IsCesia(b) and checkedOf(b) != b.Version
+IsDue(b) = IsCesia(b) and checkedOf(b) != b.Version and not asKept(b)
+
+(** Is a buffer a text kept with no file of its own, as it opened: never checked, nor changed, nor made due by a save? *)
+asKept(b) = value.IsMissing(b.Path) and value.IsSome(text.KeptOf(b)) and not dict.Has("Checked", b) and b.Version == b.Saved
 
 defn Running(state)
   (** The check that runs, {Path, Version, Channel}, or missing: a state from before this field has none. *)
@@ -160,15 +165,32 @@ defn Saved(state)
   s
 end
 
-(** Does the check need ticks: one runs, or a buffer is due? *)
+(** Does the check need ticks: one runs, or a buffer is due? Wake tells when. *)
 Moving(state) = not value.IsMissing(Running(state)) or due(state) > 0
 
+defn Wake(delay, state)
+  (** The seconds until the check needs a tick: commands.PollSeconds() while one runs, to look for its end; the rest of delay, the seconds with no key
+      before a check starts, while a buffer is due; else missing. So a check costs no pass of the editor while it waits, and one each PollSeconds() while
+      it runs.
+
+        Wake(0.5, {Checking: missing, Buffers: [text.Of("", "a.txt")], Current: 1}) --> missing *)
+  if not value.IsMissing(Running(state))
+    return commands.PollSeconds()
+  end
+  if due(state) > 0 list.Max(0.0, delay - commands.Still(state)) else missing end
+end
+
 defn Hooked(config)
-  (** A config with the hooks of the check, which the core calls: Idle, after the CheckDelay of the config, Saved and Moving. *)
+  (** A config with the hooks of the check, which the core calls: Idle, after the CheckDelay of the config, Saved and Wake, over the Moving and the Wake
+      it has. The CheckDelay is read at each tick from the config the editor runs on, so that one set in user/ counts. *)
   c = config
-  c.Idle = s -> Idle(config.CheckDelay(), s)
+  moving = dict.GetOr("Moving", s -> false, config)
+  wake = dict.GetOr("Wake", s -> missing, config)
+  delay = s -> commands.Setting("CheckDelay", config.CheckDelay, s)
+  c.Idle = s -> Idle(delay(s), s)
   c.Saved = Saved
-  c.Moving = Moving
+  c.Moving = moving
+  c.Wake = s -> commands.Earliest(wake(s), Wake(delay(s), s))
   c
 end
 

@@ -1197,3 +1197,23 @@ isAppStartShows() = (s -> s.Buffers[1].CellRun.App and value.IsSome(text.FoldOf(
   s.Message == "plain.ce has no cell: --app shows its code." and s.Current == 1)(appStarted(["--app"]))
 isAppStartWithout() = (s -> value.IsMissing(text.FoldOf(s.Buffers[1])) and s.Message == "")(appStarted([]))
 isAppStartOlderState() = value.IsMissing(text.FoldOf(notebook.Hooked({}).Start(busy(opened())).Buffers[1]))
+
+(* Wake: the cells of a file of Cesia are read again once its text rests, RestDelay() with no key; the editor sleeps until then rather than ticking at
+   each pass. A buffer never read wakes at once if a %% is in it, never with none and no run; one read in this version never, one that isn't Cesia
+   never. *)
+code = view.Start([text.Of("x = 1\n", "/p/a.ce")], look, cell, 800, 600)
+defn stillFor(seconds, s)
+  out = s
+  out.Still = seconds
+  out
+end
+rest(s) = notebook.Hooked({}).Idle(stillFor(notebook.RestDelay(), s))   (** A tick once the text rests. *)
+edited(s) = commands.Update({Kind: "text", Text: "y"}, s)
+isNeverReadWithNoMarkerWakesNever() = value.IsMissing(notebook.Wake(code))
+isNeverReadWithAMarkerWakesAtOnce() = notebook.Wake(view.Start([text.Of("(* %% A *)\nx = 1\n", "/p/a.ce")], look, cell, 800, 600)) == 0.0
+isMarkerTypedWakesAtOnce() = notebook.Wake(commands.Update({Kind: "text", Text: "%%"}, code)) == 0.0
+isReadWakesNever() = value.IsMissing(notebook.Wake(rest(code)))
+isEditedWakesAtTheRest() = notebook.Wake(edited(rest(code))) == notebook.RestDelay() and
+  math.Abs(notebook.Wake(stillFor(0.2, edited(rest(code)))) - (notebook.RestDelay() - 0.2)) < 0.000001 and value.IsMissing(notebook.Wake(rest(edited(rest(code)))))
+isCellsNeedsAMarker() = not notebook.IsCells(code.Buffers[1]) and notebook.IsCells(text.Of("(* %% A *)\nx = 1\n", "/p/a.ce")) and not notebook.IsCells(text.Of("x = \"%%\"\n", "/p/a.ce"))
+isNotCesiaWakesNever() = value.IsMissing(notebook.Wake(view.Start([text.Of("x = 1\n", "/p/a.txt")], look, cell, 800, 600)))

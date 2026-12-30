@@ -8,6 +8,7 @@ use src/ui
 use core/view
 use std/fiber
 use std/list
+use std/math
 use std/result
 use std/text as str
 use std/value
@@ -50,8 +51,40 @@ defn withRunning(s)
 end
 isWaitingBeforeTheDelay() = value.IsMissing(check.Running(check.Idle(0.5, stateOf("x"))))
 isDueMoves() = check.Moving(stateOf("x")) and not check.Moving(view.Start([text.Of("x", "a.txt")], look, cell, 800, 600))
+defn keptText()
+  (** A text kept with no file of its own, as *scratch* is kept in the folder of the person's data. *)
+  b = text.Of("x = 1\n", missing)
+  b.Kept = "/d/scratch.ce"
+  b
+end
+
+isKeptNotDueAsItOpens() = not check.IsDue(keptText()) and check.IsDue(text.Of("x = 1\n", "a.ce"))
+isKeptDueOnceChanged() = check.IsDue(text.InsertWords("y", keptText()))
+isKeptDueAfterASave() = (s -> check.IsDue(check.Saved(s).Buffers[1]))(view.Start([keptText()], look, cell, 800, 600))
+isKeptStartChecksNothing() = (s -> value.IsMissing(check.Wake(0.5, s)) and not check.Moving(s))(view.Start([keptText()], look, cell, 800, 600))
 isSavedMakesDue() = check.IsDue(check.Saved(ended("x", result.Ok({Code: 0, Out: "", Err: ""}))).Buffers[1])
 isHooked() = value.IsFunction(check.Hooked(emacs.Config(emacs.Keys)).Idle) and value.IsFunction(check.Hooked(emacs.Config(emacs.Keys)).Saved)
+
+(* Wake: the time to the next tick that the check needs, so that the editor sleeps until then and a wait costs no pass. *)
+near(a, b) = value.IsSome(a) and math.Abs(a - b) < 0.000001
+defn stillFor(seconds, s)
+  out = s
+  out.Still = seconds
+  out
+end
+isDueWakesAfterTheDelay() = near(check.Wake(0.5, stateOf("x")), 0.5)
+isDueWakesForWhatIsLeft() = near(check.Wake(0.5, stillFor(0.3, stateOf("x"))), 0.2)
+isDueAfterTheDelayWakesAtOnce() = near(check.Wake(0.5, stillFor(0.8, stateOf("x"))), 0.0)
+isRunningWakesToLook() = near(check.Wake(0.5, withRunning(stateOf("x"))), commands.PollSeconds())
+isCheckedWakesNever() = value.IsMissing(check.Wake(0.5, ended("x", result.Ok({Code: 0, Out: "", Err: ""})))) and value.IsMissing(check.Wake(0.5, view.Start([text.Of("x", "a.txt")], look, cell, 800, 600)))
+isBigWakesNever() = value.IsMissing(check.Wake(0.5, bigChecked()))
+defn isHookedWakesAtTheEarlier()
+  (** The config's own Wake and the check's: the earlier of the two, either alone when the other is missing. *)
+  c = emacs.Config(emacs.Keys)
+  c.Wake = s -> 0.1
+  near(check.Hooked(c).Wake(stateOf("x")), 0.1) and near(check.Hooked(emacs.Config(emacs.Keys)).Wake(stateOf("x")), 0.5) and
+    value.IsMissing(check.Hooked(emacs.Config(emacs.Keys)).Wake(ended("x", result.Ok({Code: 0, Out: "", Err: ""}))))
+end
 
 marked() = ended("x\ny\nzzzz", result.Ok({Code: 1, Out: out, Err: ""}))
 at(s) = [s.Buffers[1].Cursor.Line, s.Buffers[1].Cursor.Column]
@@ -96,3 +129,18 @@ defn isStaleFixWaiting()
   s.Buffers[1] = text.Place(2, 6, text.InsertWords("y", text.Place(1, 0, s.Buffers[1])))
   check.Fix(s).Message == "The text changed since its check: the fix waits for the next one."
 end
+
+(* The CheckDelay of user/, which src/cemacs.ce sets over the config that check.Hooked got, counts: the hooks read it from the config the editor runs
+   on, at each tick. *)
+defn userChanged(seconds)
+  c = check.Hooked(emacs.Config(emacs.Keys))
+  c.CheckDelay = () -> seconds
+  c
+end
+defn configuredBy(seconds, s)
+  out = s
+  out.Config = () -> userChanged(seconds)
+  out
+end
+isUserCheckDelayCounts() = near(userChanged(2.0).Wake(configuredBy(2.0, stateOf("x"))), 2.0) and
+  value.IsMissing(check.Running(userChanged(2.0).Idle(stillFor(1.0, configuredBy(2.0, stateOf("x"))))))

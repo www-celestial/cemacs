@@ -153,7 +153,7 @@ key(0x78, 0x40)
 key(0x73, 0x40)
 push(0x206, [["i32", 20, 640], ["i32", 24, 480]])
 push(0x100, [])
-last = sdl.Run(state, commands.Update, view.View, window, moving = commands.Moving)
+last = sdl.Run(state, commands.Update, view.View, window, moving = commands.Moving, wake = commands.Wake)
 check(wordsOf(last) == "aézqalphaéz\n", "run took the events: $(wordsOf(last))")
 check(last.Width == 640 and last.Height == 480, "run took the resize")
 

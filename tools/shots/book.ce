@@ -31,6 +31,10 @@ project = [{Path: "cesia.toml", Text: toml}, {Path: "src/shop/shop.ce", Text: sh
 defn Book()
   (** Every shot of the book. *)
   [{Name: "first-steps-window", Size: [660, 360], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-c c r", Until: "ended, code 0"}]},
+    {Name: "first-steps-start", Size: [660, 720], Files: project, Open: [], Dashboard: {Recent: ["main.ce", "src/shop/shop.ce", "src/shop/shop.test.ce", "cesia.toml"],
+      Projects: ["."], Took: 0.0523}},
+    {Name: "first-steps-start-dark", Size: [660, 720], Theme: "dark", Files: project, Open: [], Dashboard: {Recent: ["main.ce", "src/shop/shop.ce",
+      "src/shop/shop.test.ce", "cesia.toml"], Projects: ["."], Took: 0.0523}},
     {Name: "first-steps-hints", Size: [660, 360], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-c"}]},
     {Name: "first-steps-scratch", Size: [660, 720], Files: [], Open: [], Steps: [{Type: "x = 3"}, {Keys: "C-c e r"}, {Keys: "enter"}, {Type: "x * 14"},
       {Keys: "C-c e r", Until: "42"}]},
@@ -39,6 +43,7 @@ defn Book()
     {Name: "windows-split", Size: [660, 300], Files: project, Open: ["src/shop/shop.ce", "main.ce"], Steps: [{Keys: "C-x 3"}, {Keys: "C-x b"}]},
     {Name: "check-inline", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "M-> C-p C-e"}, {Type: "\nio.Print(shop.Totl(prices))"}]},
     {Name: "keys-help", Size: [660, 420], Files: project, Open: ["main.ce"], Steps: [{Keys: "C-c ?"}]},
+    {Name: "keys-mx", Size: [660, 300], Files: project, Open: ["main.ce"], Steps: [{Keys: "M-x"}, {Type: "split"}]},
     {Name: "cells-graph", Size: [660, 520], Files: [{Path: "sun.ce", Text: sunCells}], Open: ["sun.ce"], Steps: [{Keys: "C-c e a"}]},
     {Name: "cells-graph-mouse", Size: [660, 520], Files: [{Path: "sun.ce", Text: sunCells}], Open: ["sun.ce"],
       Steps: [{Keys: "C-c e a"}, {Mouse: "click", At: {Graph: 2, X: 184.7, Y: 28.66}}, {Keys: "C-g"}, {Mouse: "move", At: {Graph: 2, X: 128.27, Y: 9.99}}]},

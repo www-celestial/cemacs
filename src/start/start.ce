@@ -1,0 +1,79 @@
+(** The start screen as src/cemacs.ce adds it, its package loaded at its first use rather than at each start: at a start with no file that shows it, at its
+    keys, or at the first rest after a file opened, to note the file among the recent ones. A start with a file or with *scratch* reads none of the 700
+    lines of src/dashboard: this package is all it reads of it. See commands.LaterHooks and keys.Later, the mechanism. *)
+use core/commands
+use core/keys
+use core/lists
+use src/dashboard
+use src/scratch
+use std/dict
+use std/list
+use std/value
+
+(** The keys of dashboard.Keys, each by keys.Later: the hints, C-h k and M-x read the name of its command, and only running it loads the package. *)
+Keys() = {"C-c o s": keys.Later("dashboard.StartScreen", s -> dashboard.StartScreen(s)), "C-c f r": keys.Later("dashboard.RecentFiles", s -> dashboard.RecentFiles(s)),
+  "C-x p p": keys.Later("dashboard.RecentProjects", s -> dashboard.RecentProjects(s))}
+
+defn Hooked(config)
+  (** A config with the hooks of the start screen, those of dashboard.Hooked once its package loads, see needs; until then, its Settle notes in Seen the
+      files made current, and its Wake asks for the tick of the first rest after one, see wakes. *)
+  settle = dict.GetOr("Settle", s -> s, config)
+  commands.LaterHooks(dict.Put("Settle", s -> Seen(settle(s)), config), "dashboard", needs, c -> dashboard.Hooked(c), wakes = wakes)
+end
+
+(** How many paths Seen keeps: as many as the start screen keeps of the recent files, dashboard.Recent(). *)
+Kept() = 20
+
+defn Seen(state)
+  (** The state after an event, while the package of the start screen hasn't loaded: the path of the current buffer, when it is a file and not the one
+      seen last, kept last in RecentSeen, the Kept() last ones, which the start screen notes in their order when it loads. Once it has, the state as it is.
+
+        b = {Path: "/p/a.ce"}
+        Seen({Buffers: [b], Current: 1}).RecentSeen --> ["/p/a.ce"]
+        Seen(Seen({Buffers: [b], Current: 1})).RecentSeen --> ["/p/a.ce"]
+        dict.Has("RecentSeen", Seen({Buffers: [{Path: missing}], Current: 1})) --> false *)
+  if dict.Has("Dashboard", state)
+    return state
+  end
+  b = state.Buffers[state.Current]
+  if lists.IsList(b) or value.IsMissing(b.Path)
+    return state
+  end
+  was = dict.GetOr("RecentSeen", [], state)
+  if value.Len(was) > 0 and list.Last(was) == b.Path
+    return state
+  end
+  dict.Put("RecentSeen", list.TakeLast(Kept(), list.Append(b.Path, was)), state)
+end
+
+(** The word of StartShows in the config of a state, as dashboard reads it, or missing for a config without it. *)
+shows(state) = (f -> if value.IsFunction(f) f() else missing end)(dict.GetOr("StartShows", missing, (c -> if value.IsFunction(c) c() else {} end)(dict.GetOr("Config",
+  missing, state))))
+
+defn needs(hook, state)
+  (** Does the start screen need its package at a hook of commands.LaterHooks: once it has loaded, by a key or a hook, always; at the start with no file,
+      unless StartShows says "scratch", the start screen or an empty buffer being its work; with files seen, at the first tick once no key came for
+      scratch.KeepDelay(), when it notes and writes them, or at the end. A tick before that, as the check's of a file of Cesia, loads nothing.
+
+        needs("Idle", {Dashboard: {}}) --> true
+        needs("Start", {Buffers: [{Path: missing}], Config: () -> {}}) --> true
+        needs("Start", {Buffers: [{Path: missing}], Config: () -> {StartShows: () -> "scratch"}}) --> false
+        needs("Start", {Buffers: [{Path: "/p/a.ce"}], Config: () -> {}}) --> false
+        needs("Idle", {RecentSeen: ["/p/a.ce"], Still: 0.5}) --> false
+        needs("Idle", {RecentSeen: ["/p/a.ce"], Still: 1.0}) --> true
+        needs("End", {RecentSeen: ["/p/a.ce"]}) --> true
+        needs("End", {}) --> false *)
+  if dict.Has("Dashboard", state)
+    return true
+  end
+  if hook == "Start"
+    return not list.Any([value.IsSome(b.Path) for b in state.Buffers]) and shows(state) != "scratch"
+  end
+  value.Len(dict.GetOr("RecentSeen", [], state)) > 0 and (hook == "End" or (hook == "Idle" and commands.Still(state) >= scratch.KeepDelay()))
+end
+
+(** The wait of the start screen before its package loads: with files seen, the rest of scratch.KeepDelay() with no key, see needs; else none.
+
+      wakes({RecentSeen: ["/p/a.ce"], Still: 0.25}) --> 0.75
+      wakes({}) --> missing *)
+wakes(state) = if value.Len(dict.GetOr("RecentSeen", [], state)) > 0 list.Max(0.0, scratch.KeepDelay() - commands.Still(state)) else missing end

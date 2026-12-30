@@ -1,6 +1,7 @@
 # First steps
 
-In this chapter you open a file, learn the few keys that get you going, try a line of Cesia in `*scratch*`, and write Cesia:
+In this chapter you open a file, meet the start screen, learn the few keys that get you going, try a line of Cesia in
+`*scratch*`, and write Cesia:
 the errors show in the lines, a key runs a line or the file with the permissions of its project, and another runs it under
 the debugger. Last, you change Cemacs itself.
 Each part leads to the chapter that tells all of it.
@@ -14,7 +15,8 @@ bin/cemacs notes.ce
 ```
 
 The window opens on `notes.ce`. A file that doesn't exist yet opens empty, and is made at the first save. With no file,
-Cemacs opens `*scratch*`, a buffer where Cesia runs at once: see [Trying Cesia in \*scratch\*](#trying-cesia-in-scratch).
+Cemacs opens its start screen, where a key takes you to a file, a folder, a project or `*scratch*`: see
+[The start screen](#the-start-screen).
 
 A buffer is a text that Cemacs holds in memory, most often the text of a file: you edit the buffer, and saving writes it to
 the file. Until then the file on disk doesn't change. Several buffers can be open at once, one for each file.
@@ -45,6 +47,47 @@ The window has four parts, from the top:
 The [Windows and panes](windows.md) chapter tells each part in full.
 
 ![Cemacs on main.ce after a run: the code with its line numbers, the mode line with main.ce, 1:0 and Cesia, the output ended with code 0 and the three lines the program printed, and the prompt line that says Running and the path of the file.](images/first-steps-window.png)
+
+## The start screen
+
+Started with no file, as `bin/cemacs` alone, Cemacs opens its start screen, `*start*`, as Doom Emacs opens its dashboard: its
+name, a menu of where to go, the files you opened last, and what the start took. It is text only, in the colours of the
+theme, and centred in its pane again whenever the window changes size.
+
+![The start screen in the light theme: CEMACS in large letters of blocks, a simple Emacs, written in Cesia under it, then nine lines, each with its letter, from r Find a recent file to b Read the book, a hint in grey and the key that does the same anywhere, as C-x C-f; under them, Recent files and four files of the shop with their folders; at the bottom, Started in 52 ms and the version of Cesia.](images/first-steps-start.png)
+
+![The same start screen in the dark theme, the letters of CEMACS in pink, the keys at the left in orange, the hints and the keys at the right in grey.](images/first-steps-start-dark.png)
+
+Each line of the menu has a letter at its left, which runs it, and at its right the key that does the same anywhere in
+Cemacs, so that the start screen teaches the keys as it is used:
+
+| Letter | Line | What it opens | Anywhere |
+|---|---|---|---|
+| `r` | Find a recent file | the list of the files you opened last, the last first: typing filters it, Enter opens one | `C-c f r` |
+| `f` | Open a file | the question `Find file: `, where Tab completes the name | `C-x C-f` |
+| `d` | Open a folder | the folder manager, on the folder where Cemacs started | `C-x d` |
+| `p` | Open a project | the list of the projects of your recent files; Enter lists the files of one | `C-x p p` |
+| `g` | Search the project | every line of the project that holds some words | `C-x p g` |
+| `s` | Go to `*scratch*` | `*scratch*`, where Cesia runs at once: see [below](#trying-cesia-in-scratch) | |
+| `k` | Show the keys | every key under `C-c`, with what it does | `C-c ?` |
+| `c` | Change the settings | your config, `user/config/config.ce`: see [Changing Cemacs](#changing-cemacs) | `C-c f c` |
+| `b` | Read the book | the first page of this book, `docs/book/index.md`, with its chapters | |
+
+The digits `1` to `5` open the recent files listed under the menu. The arrows, `C-n` and `C-p`, or Tab and Shift-Tab, go from
+one line that runs something to the next, and Enter runs the line of the cursor; a click on a line runs it too. `C-g` leaves
+the start screen for `*scratch*`, and `C-c o s` brings it back from anywhere. A key that is bound to something else in your
+config shows that key instead, or none.
+
+The recent files are those you opened in Cemacs, the last first, twenty at most, each noted when its buffer becomes the one
+you edit. The project of a file is the Git repository that holds it, the folder above it with a `.git`. Both lists are kept
+in the folder of your data, `~/.local/share/cemacs/recent.txt` or `$XDG_DATA_HOME/cemacs/`, beside `*scratch*`, a second
+after your last key and when Cemacs ends; a file that is no longer there is not shown. Nothing in that file ever runs: its
+paths are shown, and opened when you ask.
+
+The line at the bottom tells the time from the command `bin/cemacs` to the first frame of the window, as Cemacs measured it
+at that start, then the version of Cesia. `bin/cemacs` gives Cemacs the instant it started, which Bash 5 keeps with no program
+to run: started another way, the line shows the version alone. `StartShows` in your config chooses what a start with no file
+shows, the start screen, `*scratch*` or an empty buffer: see [Settings](customising.md#settings).
 
 ## The keys
 
@@ -97,8 +140,8 @@ cursor. You can always find a key from its group, without knowing it: `C-c`, the
 
 ## Trying Cesia in \*scratch\*
 
-Started with no file, Cemacs opens `*scratch*`: a buffer of Cesia that needs no file, where a line runs at once, as in the
-`*scratch*` of Emacs. It starts with a comment that gives the day and the version of Cesia, then the *line of the day*: an
+`*scratch*`, which `s` opens from the start screen, is a buffer of Cesia that needs no file, where a line runs at once, as in
+the `*scratch*` of Emacs. It starts with a comment that gives the day and the version of Cesia, then the *line of the day*: an
 example of Cesia's standard library, another one each day, under the `use` lines it needs.
 
 ```text

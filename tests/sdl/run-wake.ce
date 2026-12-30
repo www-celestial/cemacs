@@ -1,0 +1,38 @@
+(** With a wake, a moving program gets its ticks only when they are due: a wait of 0.3 s costs no pass, and the tick then counts the whole wait. *)
+use tests/sdl/probe
+use src/sdl
+use std/sys
+use std/fiber
+use std/io
+use std/list
+use std/math
+use std/result
+use std/value
+
+defn update(event, state)
+  match event
+    {Kind: "quit"} -> missing
+    {Kind: "tick"} -> {Ticks: list.Append(event.Seconds, state.Ticks)}
+    else -> state
+  end
+end
+
+defn later()
+  sys.Sleep(1.0)
+  probe.PushQuit()
+end
+
+defn check()
+  w = sdl.Open("test", 320, 200, "../../fonts/JetBrainsMono-Regular.ttf")?
+  fiber.Spawn(later)
+  (* It moves all along, but wants a tick only every 0.3 s: one each 0.3 s until the quit, which gets one more, of the time since the last. *)
+  began = sys.Now()
+  last = sdl.Run({Ticks: []}, update, s -> [{Kind: "clear", Color: 0x000000}], w, moving = s -> true, wake = s -> 0.3)
+  took = sys.Now() - began
+  n = value.Len(last.Ticks)
+  io.Print("ticks as asked $(n >= 3 and n <= math.Floor(took / 0.3) + 1)")
+  io.Print("each counts its wait $(list.All([math.Abs(x - 0.3) < 0.05 for x in list.Take(n - 1, last.Ticks)]) and list.Last(last.Ticks) <= 0.31)")
+  result.Ok("ran")
+end
+
+io.Print(check())

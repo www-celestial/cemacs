@@ -1,0 +1,45 @@
+(** Tests of the start screen as src/cemacs.ce adds it, its package loaded at its first use: run with cesia test src. What loads it at the first rest after
+    a file opened, against a real folder of data, is in tests/dashboard-check.ce. *)
+use core/commands
+use core/keys
+use core/text
+use core/view
+use src/dashboard
+use src/emacs
+use src/ui
+use std/dict
+use std/list
+use std/value
+
+look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
+cell = {Width: 8, Height: 19}
+config = () -> Hooked(emacs.Config(() -> dict.Merge(emacs.Keys(), Keys())))
+
+defn opened(paths)
+  (** The editor on these files, one after the other made current, each through the Settle of the config, with no tick yet. *)
+  s = view.Start([text.Of("", p) for p in paths], look, cell, 800, 600)
+  s.Config = config
+  for k in 1..value.Len(paths)
+    s.Current = k
+    s = commands.Settled(s)
+  end
+  s
+end
+
+(** Each key of the start screen is there, by the name of the command dashboard.Keys binds to it, and nothing of the package runs to read it. *)
+isKeysNamed() = value.Equal(list.Sort(dict.Keys(Keys())), list.Sort(dict.Keys(dashboard.Keys()))) and
+  list.All(["dashboard.$(keys.NameOf(dashboard.Keys()[k]))" == keys.Documented(Keys()[k]) for k in dict.Keys(Keys())])
+(** Seen keeps as many paths as the start screen keeps of the recent files. *)
+isKeptAsRecent() = Kept() == dashboard.Recent()
+isSeenCapped() = value.Len(list.Reduce((s, k) -> Seen(dict.Put("Buffers", [text.Of("", "/p/$k.ce")], s)), {Current: 1}, 1..30).RecentSeen) == Kept()
+(** The files made current are kept in their order, once each, before the package loads; a list or a buffer with no file is not. *)
+isSeenInOrder() = value.Equal(opened(["/p/a.ce", "/p/b.ce"]).RecentSeen, ["/p/a.ce", "/p/b.ce"]) and not dict.Has("Dashboard", opened(["/p/a.ce", "/p/b.ce"]))
+isSeenNoFile() = not dict.Has("RecentSeen", opened([missing]))
+(** A tick before the rest loads nothing, and the wait asks for the tick of the rest. *)
+isTickBeforeRest() = (s -> not dict.Has("Dashboard", s) and not dict.Has("Later", s))(config().Idle(dict.Put("Still", 0.5, opened(["/p/a.ce"]))))
+isWaitOfRest() = config().Wake(dict.Put("Still", 0.25, opened(["/p/a.ce"]))) == 0.75 and value.IsMissing(config().Wake(opened([missing])))
+(** Once the package made its state, by a key or a hook, Seen keeps nothing more: the start screen notes the files itself. *)
+isSeenStops() = not dict.Has("RecentSeen", Seen(dict.Put("Dashboard", dashboard.Blank(), dict.Put("Buffers", [text.Of("", "/p/a.ce")], {Current: 1}))))
+(** A start with no file asks for the package, unless StartShows says "scratch"; a start with a file doesn't. *)
+isStartNeeds() = needs("Start", dict.Put("Config", config, opened([missing]))) and not needs("Start", dict.Put("Config", () -> dict.Put("StartShows",
+  () -> "scratch", config()), opened([missing]))) and not needs("Start", opened(["/p/a.ce"]))

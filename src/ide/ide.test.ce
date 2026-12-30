@@ -42,6 +42,37 @@ lookup = {Program: "lookup", Do: "definition"}
 isAnErrorSaid() = answered(lookup, "{\"Error\": \"No name here.\"}", stateOf("x", "/p/a.ce")).Message == "No name here."
 isNotJsonSaid() = answered(lookup, "boom\n", stateOf("x", "/p/a.ce")).Message == "The program failed: boom"
 isAnswerEndsTheQuestion() = not ide.Moving(answered(lookup, "{}", stateOf("x", "/p/a.ce")))
+defn asking(state)
+  (** A state whose question waits for its program. *)
+  s = state
+  b = s.Buffers[s.Current]
+  s.Asking = {Request: lookup, Channel: fiber.Channel(), Path: b.Path, Version: b.Version, Line: b.Cursor.Line, Column: b.Cursor.Column}
+  s
+end
+(* Wake: a question that waits is looked at every commands.PollSeconds(), the editor asleep between; an answer ends the wake, and Moving stays for the
+   shell only. *)
+isAskingWakesToLook() = ide.Wake(asking(stateOf("x", "/p/a.ce"))) == commands.PollSeconds() and ide.Moving(asking(stateOf("x", "/p/a.ce")))
+isAnswerEndsTheWake() = value.IsMissing(ide.Wake(answered(lookup, "{}", stateOf("x", "/p/a.ce")))) and value.IsMissing(ide.Wake(stateOf("x", "/p/a.ce")))
+(* The CheckDelay of user/, which src/cemacs.ce sets over the config that ide.Hooked got, counts: the signature waits for it. *)
+defn userChanged(seconds)
+  c = ide.Hooked(emacs.Config(() -> dict.Merge(emacs.Keys(), ide.Keys())))
+  c.CheckDelay = () -> seconds
+  c
+end
+defn stillInACall(seconds)
+  (** A state in a call, still for a second, whose config has the CheckDelay of user/ set to seconds. *)
+  s = stateOf("x = Total(", "/p/a.ce")
+  s.Buffers[1] = text.Place(1, 10, s.Buffers[1])
+  s.Config = () -> userChanged(seconds)
+  s.Still = 1.0
+  s
+end
+signedOf(s) = dict.GetOr("Signed", missing, s)
+(* Still for a second in a call, the signature waits for the 9 seconds of user/: with the half second of the default, read before the fix, it was asked,
+   which starts tools/names.ce; tests/ide-check.ce asks it so, with the real program. *)
+isUserCheckDelayCounts() = value.IsMissing(signedOf(userChanged(9.0).Idle(stillInACall(9.0))))
+isHookedAsksNoTickToWait() = not stateOf("x", "/p/a.ce").Config().Moving(asking(stateOf("x", "/p/a.ce"))) and
+  stateOf("x", "/p/a.ce").Config().Wake(asking(stateOf("x", "/p/a.ce"))) == commands.PollSeconds()
 
 defn named(do, answer, state)
   (** A state whose question to the names has its answer, as tools/names.ce writes it, one line of JSON. *)

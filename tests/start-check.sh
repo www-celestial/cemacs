@@ -16,8 +16,10 @@ trap 'rm -f "$output"; rm -rf "$XDG_DATA_HOME"' EXIT
 # So that line is the proof: it says that the window opened and that main ran to its end, where a program that hangs before any window, or that panics
 # later than the half second, is only killed, in silence. Nothing else may be printed but the command of the task. KILL comes after TERM for a program
 # that no longer answers.
-started() {
-  SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 0.5 "$@" > "$output" 2>&1
+started_for() {
+  local seconds=$1
+  shift
+  SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 "$seconds" "$@" > "$output" 2>&1
   local status=$?
   if [ "$status" -ne 124 ] || ! grep -qxF 'Ok(missing)' "$output" || grep -qv -e '^> ' -e '^Ok(missing)$' -e '^$' "$output"; then
     printf 'FAILED: %s\nexit %s\n' "$*" "$status"
@@ -25,10 +27,18 @@ started() {
     exit 1
   fi
 }
+started() { started_for 0.5 "$@"; }
 
 started cesia do dev
 started bin/cemacs
+# With no input, Cemacs stays open until it is asked to end: still there after three seconds, then ended by TERM as by the person.
+started_for 3 bin/cemacs
+# A start with no file reads the recent files and writes nothing; one with files keeps the first, the current one, and its project, as the editor ends.
+[ ! -e "$XDG_DATA_HOME/cemacs/recent.txt" ] || { echo "FAILED: a start with no file writes no recent file"; exit 1; }
 started bin/cemacs src/cemacs.ce core/text/text.ce
+[ "$(cat "$XDG_DATA_HOME/cemacs/recent.txt")" = "$(printf 'file %s/src/cemacs.ce\nproject %s' "$PWD" "$PWD")" ] ||
+  { cat "$XDG_DATA_HOME/cemacs/recent.txt"; echo "FAILED: the recent file and its project are kept as the editor ends"; exit 1; }
+rm -f "$XDG_DATA_HOME/cemacs/recent.txt"
 
 # An option that no app takes stops Cemacs before its window opens: one line on the standard error, the exit code 2, nothing else.
 SDL_VIDEODRIVER=dummy timeout -s KILL 10 bin/cemacs --x core/text/text.ce > "$output" 2>&1
@@ -105,33 +115,54 @@ END
 SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 0.5 bin/cemacs src/cemacs.ce core/text/text.ce > "$output" 2>&1
 [ "$(cat "$output")" = "$(printf 'started on 2 buffers, in src/cemacs.ce\nOk(missing)')" ] || { cat "$output"; fail "Start runs once after the files open"; }
 
-# *scratch*, made by the Start of Cemacs before the person's: the first buffer with no file, after the files with some, its kept text back.
+# *scratch*, made by the Start of Cemacs before the person's: with no file, the start screen *start* after it, and *scratch* waiting; after the files with
+# some; its kept text back. The start screen tells, once the first frame is drawn, the time from bin/cemacs to it.
 cat > user/config/config.ce <<'END'
 use core/view
+use src/dashboard
 use src/rope
 use std/io
+use std/text as str
 use std/value
 
 defn Changed(config)
   c = config
   start = config.Start
+  ending = config.End
   c.Start = s -> shown(start(s))
+  c.End = s -> ending(timed(s))
   c
 end
 
 defn shown(s)
-  last = s.Buffers[value.Len(s.Buffers)]
-  io.Print("$(value.Len(s.Buffers)) buffers, in $(view.BufferName(s.Buffers[s.Current])), the last $(view.BufferName(last)): $(rope.Line(1, last.Rope))")
+  names = [view.BufferName(b) for b in s.Buffers]
+  first = [rope.Line(1, b.Rope) for b in s.Buffers if view.BufferName(b) == "*scratch*"]
+  io.Print("$(str.Join(", ", names)); in $(view.BufferName(s.Buffers[s.Current])); scratch: $(first[1])")
+  s
+end
+
+defn timed(s)
+  took = dashboard.Of(s).Took
+  io.Print(if value.IsMissing(took) "no time" else if took > 0.0 and took < 10.0 "a time" else "a wrong time: $took" end)
   s
 end
 END
 SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 0.5 bin/cemacs > "$output" 2>&1
-grep -qE '^1 buffers, in \*scratch\*, the last \*scratch\*: \(\* Cemacs · [A-Z][a-z]+day [0-9]+ [A-Z][a-z]+ · Cesia [0-9.]+$' "$output" || { cat "$output"; fail "*scratch* is the buffer of a start with no file"; }
+grep -qE '^\*scratch\*, \*start\*; in \*start\*; scratch: \(\* Cemacs · [A-Z][a-z]+day [0-9]+ [A-Z][a-z]+ · Cesia [0-9.]+$' "$output" || { cat "$output"; fail "*start* is the buffer of a start with no file, *scratch* behind it"; }
+grep -qxF 'a time' "$output" || { cat "$output"; fail "the start screen tells the time of the start"; }
 SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 0.5 bin/cemacs src/cemacs.ce > "$output" 2>&1
-grep -qE '^2 buffers, in cemacs.ce, the last \*scratch\*: \(\* Cemacs · ' "$output" || { cat "$output"; fail "*scratch* comes after the files"; }
+grep -qE '^cemacs.ce, \*scratch\*; in cemacs.ce; scratch: \(\* Cemacs · ' "$output" || { cat "$output"; fail "*scratch* comes after the files"; }
+grep -qxF 'no time' "$output" || { cat "$output"; fail "a start with a file shows no start screen, and tells no time"; }
 mkdir -p "$XDG_DATA_HOME/cemacs"
 printf 'x = 1\ny = 2\n' > "$XDG_DATA_HOME/cemacs/scratch.ce"
 SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 0.5 bin/cemacs > "$output" 2>&1
-grep -qxF '1 buffers, in *scratch*, the last *scratch*: x = 1' "$output" || { cat "$output"; fail "the kept text of *scratch* comes back"; }
+grep -qxF '*scratch*, *start*; in *start*; scratch: x = 1' "$output" || { cat "$output"; fail "the kept text of *scratch* comes back"; }
 [ "$(cat "$XDG_DATA_HOME/cemacs/scratch.ce")" = "$(printf 'x = 1\ny = 2')" ] || fail "a start that changes nothing writes nothing"
+# StartShows: "scratch" starts as Cemacs did before the start screen, "empty" on an empty buffer, *scratch* behind it.
+sed -i 's/^  c.Start = s -> shown(start(s))$/  c.Start = s -> shown(start(s))\n  c.StartShows = () -> "scratch"/' user/config/config.ce
+SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 0.5 bin/cemacs > "$output" 2>&1
+[ "$(head -1 "$output")" = '*scratch*; in *scratch*; scratch: x = 1' ] || { cat "$output"; fail "StartShows scratch"; }
+sed -i 's/"scratch"$/"empty"/' user/config/config.ce
+SDL_VIDEODRIVER=dummy timeout -s TERM -k 1 0.5 bin/cemacs > "$output" 2>&1
+[ "$(head -1 "$output")" = 'untitled, *scratch*; in untitled; scratch: x = 1' ] || { cat "$output"; fail "StartShows empty"; }
 echo ok

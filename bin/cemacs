@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Starts Cemacs from anywhere, even through a symbolic link: Cemacs is in the folder above this one, and it starts with src/cemacs.ce. The first time, it
-# makes user/, the folder of the person's own changes, from tools/user-template.
+# makes user/, the folder of the person's own changes, from tools/user-template. The instant it starts, which Bash 5 keeps in EPOCHREALTIME with no
+# process to run, goes first as --started=, so that the start screen tells what the whole start took; an older Bash gives none.
+started="${EPOCHREALTIME-}"
 home="$(dirname "$(dirname "$(readlink -f "$0")")")"
 [ -e "$home/user" ] || "$home/tools/user.sh"
 # The session of a file of cells is a process of this same cesia, which std/cells starts by its real path.
 exec cesia run --allow read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME,ffi=SDL3,ffi=SDL3_ttf --allow "exec=$(readlink -f "$(command -v cesia)")" \
-  "$home/src/cemacs.ce" "$home" "$@"
+  "$home/src/cemacs.ce" "$home" ${started:+"--started=$started"} "$@"

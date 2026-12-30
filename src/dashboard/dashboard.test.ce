@@ -1,0 +1,214 @@
+(** Tests of the start screen that need no file and no window: run with cesia test src. What reads and writes recent.txt, and the files still there, are in
+    tests/dashboard-check.ce; the start of bin/cemacs in tests/start-check.sh. *)
+use core/commands
+use core/keys
+use core/lists
+use core/press
+use core/text
+use core/view
+use src/emacs
+use src/help
+use src/rope
+use src/scratch
+use src/ui
+use std/dict
+use std/list
+use std/math
+use std/text as str
+use std/value
+
+look = ui.Look(ui.Dark, (words, font) -> value.Len(words) * 8, 19)
+cell = {Width: 8, Height: 19}
+(** A config of keys with the hooks of the start screen. *)
+hooked(bindings) = Hooked(emacs.Config(() -> bindings))
+(** The keys of Emacs, of the start screen and of help, as src/cemacs.ce merges them, with the hooks of the start screen. *)
+config() = hooked(help.WithHelp(dict.Merge(emacs.Keys(), Keys())))
+
+defn started()
+  (** The start screen over *scratch*, in a window of 800 by 600, 91 columns and 28 rows, with no recent file and the time of the start told. *)
+  s = view.Start([scratch.Buffer("/d/cemacs/scratch.ce", "x = 1", 0.0)], look, cell, 800, 600)
+  s.Config = config
+  d = Blank()
+  d.Took = 0.0523
+  commands.Settled(StartScreen(dict.Put("Dashboard", d, s)))
+end
+here(state) = state.Buffers[state.Current]
+wordsOf(state) = rope.Text(here(state).Rope)
+itemOf(state) = lists.ItemAt(here(state))
+played(items) = press.Press(items, started())
+
+(** A page of the screen: the recent files, the columns and the rows, its middle the middle of the columns, the keys of Emacs and of the start screen. *)
+pageOf(paths, columns, rows) = {Files: paths, Took: 0.0523, Version: "1.3.0", Home: "/home/a", Columns: columns, Rows: rows, Centre: columns / 2.0,
+  Chords: Chords(help.WithHelp(dict.Merge(emacs.Keys(), Keys())))}
+two = ["/home/a/shop/main.ce", "/home/a/shop/src/shop/shop.ce"]
+screenOf(columns, rows) = [r.Words for r in Screen(pageOf(two, columns, rows))]
+(** The lines of a screen without their spaces at the start and the end. *)
+trimmed(words) = [str.Trim(w) for w in words]
+
+(* ---- The screen at two widths *)
+
+defn isWide()
+  (** At 100 columns, the banner, the line under it, the menu with its hints and the keys that run each line anywhere, the recent files with their
+      folder from ~, and the time of the start, in this order. *)
+  t = trimmed(screenOf(100, 34))
+  menu = [l for l in t if str.StartsWith("r   ", l) or str.StartsWith("f   ", l) or str.StartsWith("1   ", l)]
+  t[1] == "" and value.Equal(list.Take(2, list.Filter(l -> l != "", t)), [Banner()[1], Banner()[2]]) and "a simple Emacs, written in Cesia" in t and
+    value.Equal(menu, ["r   Find a recent file   files you opened lately        C-c f r", "f   Open a file          by its path; Tab completes     C-x C-f",
+      "1   main.ce              ~/shop"]) and "Recent files" in t and list.Last(t) == "Started in 52 ms  ·  Cesia 1.3.0"
+end
+
+defn isWideCentred()
+  (** The banner and the menu are centred: their spaces before and after differ by one at most. *)
+  w = screenOf(100, 34)
+  balanced(line) = math.Abs(100 - 2 * (value.Len(line) - value.Len(str.Trim(line))) - value.Len(str.Trim(line))) <= 1
+  balanced([l for l in w if str.Contains("▄▀▀▀▀▀  █▀▀▀▀▀", l)][1]) and balanced([l for l in w if str.StartsWith("r   ", str.Trim(l))][1])
+end
+
+defn isNarrow()
+  (** At 40 columns, the banner gives its place to the name, and the menu has no hints but the keys that run its lines anywhere. *)
+  t = trimmed(screenOf(40, 34))
+  "Cemacs" in t and not list.Any([str.Contains("▀", l) for l in t]) and "r   Find a recent file    C-c f r" in t and "s   Go to *scratch*" in t and
+    not list.Any([str.Contains("files you opened", l) for l in t])
+end
+isNarrower() = "r   Find a recent file" in trimmed(screenOf(28, 34)) and list.All([value.Len(l) <= 28 for l in screenOf(28, 34)])
+
+defn isShort()
+  (** A pane of few rows keeps the menu: the recent files go first, then the banner, for a line of title. *)
+  ten = trimmed(screenOf(100, 14))
+  value.Len(screenOf(100, 14)) <= 14 and not ("Recent files" in ten) and not list.Any([str.Contains("▀", l) for l in ten]) and
+    list.Any([str.StartsWith("Cemacs", l) for l in ten]) and "s   Go to *scratch*                                Cesia that runs at once" != ten[1]
+end
+isTooShort() = value.Len(Screen(pageOf(two, 100, 5))) == 9 and value.IsSome(Screen(pageOf(two, 100, 5))[1].Item)
+isNoRecent() = "The files you open will show here." in trimmed([r.Words for r in Screen(pageOf([], 100, 34))])
+isNoTime() = list.Last(trimmed([r.Words for r in Screen(dict.Put("Took", missing, pageOf(two, 100, 34)))])) == "Cesia 1.3.0"
+isTimeAbsurd() = list.Last(trimmed([r.Words for r in Screen(dict.Put("Took", 99999.0, pageOf(two, 100, 34)))])) == "Cesia 1.3.0"
+(** Each line that runs something stands for its key, the others for nothing. *)
+isItems() = value.Equal([r.Item for r in Screen(pageOf(two, 100, 34)) if value.IsSome(r.Item)], ["r", "f", "d", "p", "g", "s", "k", "c", "b", "1", "2"])
+(** The colours: the key of a line, its label, then its hint and its chord, each a role of core/color: the last two one text. *)
+isColoured() = value.Equal([p[1] for p in [r for r in Screen(pageOf(two, 100, 34)) if r.Item == "f"][1].Parts], [1, 6, 5])
+(** A long name of a file and a long folder are cut, their end kept for the folder. *)
+isCut() = (l -> str.Contains("1   averyveryverylongn…  …ep/deep/", l) and str.EndsWith("deep/deep", l))([r.Words for r in Screen(pageOf(["/home/a/$(str.Repeat(30, "deep/"))averyveryverylongname.ce"], 100, 34)) if r.Item == "1"][1])
+
+(* ---- The keys that the start screen shows are those bound now *)
+
+isChordsBound() = Chords(help.WithHelp(dict.Merge(emacs.Keys(), Keys())))["f"] == "C-x C-f" and Chords(emacs.Keys())["r"] == "" and Chords(emacs.Keys())["s"] == ""
+(** A command of this package that src/cemacs.ce binds by keys.Later, by its name, shows its key as the function itself would. *)
+isChordsLater() = Chords({"C-c f r": keys.Later("dashboard.RecentFiles", s -> RecentFiles(s)), "C-c z": keys.Later("dashboard.Other", s -> s)})["r"] == "C-c f r" and
+  Chords({"C-c z": keys.Later("dashboard.Other", s -> s)})["r"] == ""
+(** A start screen that loads after the start keeps what it finds: a state that has its Dashboard keeps it. *)
+isReadyKeeps() = value.Equal(Of(ready(dict.Put("Dashboard", dict.Put("Last", "/p/a.ce", Blank()), {}))).Last, "/p/a.ce")
+(** The files made current before the package loaded are noted in their order, the last first, once each, and RecentSeen goes. *)
+isCaught() = (s -> value.Equal(Of(s).Files, ["/p/b.ce", "/p/a.ce"]) and value.Equal(Of(s).Fresh, ["/p/b.ce", "/p/a.ce"]) and Of(s).Last == "/p/b.ce" and
+  not dict.Has("RecentSeen", s))(Caught({Dashboard: Blank(), RecentSeen: ["/p/a.ce", "/p/b.ce"]}))
+(** After them, the Settle of the start screen doesn't note again the file still current. *)
+isCaughtOnce() = value.Equal(Of(Noticed(dict.Put("Buffers", [text.Of("", "/p/b.ce")], dict.Put("Current", 1, Caught({Dashboard: Blank(), RecentSeen: ["/p/a.ce",
+  "/p/b.ce"]}))))).Fresh, ["/p/b.ce", "/p/a.ce"])
+isChordsMoved() = Chords(dict.Put("C-x C-f", commands.Save, dict.Merge(emacs.Keys(), Keys())))["f"] == "C-c f f"
+
+(* ---- The buffer and its keys *)
+
+isShown() = view.BufferName(here(started())) == "*start*" and started().Current == 2 and itemOf(started()) == "r" and lists.IsBare(lists.Of(here(started())))
+isDown() = itemOf(played(["down"])) == "f" and itemOf(played(["C-n", "C-n"])) == "d" and itemOf(played(["tab"])) == "f"
+isUpAtTop() = itemOf(played(["up"])) == "r" and itemOf(played(["C-n", "C-p"])) == "r" and itemOf(played(["C-n", "S-tab"])) == "r"
+isDownAtBottom() = itemOf(played(["C-n", "C-n", "C-n", "C-n", "C-n", "C-n", "C-n", "C-n", "C-n", "C-n", "C-n"])) == "b"
+isEnterScratch() = (s -> view.BufferName(here(s)) == "*scratch*" and value.Len(s.Buffers) == 1)(played(["C-n", "C-n", "C-n", "C-n", "C-n", "enter"]))
+isKeyScratch() = (s -> view.BufferName(here(s)) == "*scratch*" and value.Len(s.Buffers) == 1)(played(["s"]))
+isKeyFindFile() = played(["f"]).Prompt.Label == "Find file: "
+isKeyKeys() = view.BufferName(here(played(["k"]))) == "C-c ?" and str.Contains("C-c o s", wordsOf(played(["k"])))
+isKeyNowhere() = str.StartsWith("z: nothing here.", played(["z"]).Message) and view.BufferName(here(played(["z"]))) == "*start*"
+isKeyNoFile() = str.StartsWith("9: nothing here.", played(["9"]).Message)
+isNoRecentYet() = str.StartsWith("No recent file yet", played(["r"]).Message) and str.StartsWith("No recent project yet", played(["p"]).Message)
+isReadOnly() = wordsOf(played(["C-k"])) == wordsOf(started()) and played(["C-k"]).Message == "This list is read only."
+isCancel() = (s -> view.BufferName(here(s)) == "*scratch*" and value.Len(s.Buffers) == 1)(played(["C-g"]))
+isAgain() = view.BufferName(here(press.Press(["C-c", "o", "s"], played(["C-g"])))) == "*start*"
+
+(** A mouse event at a point, as src/sdl decodes one. *)
+mouse(action, x, y) = {Kind: "mouse", Action: action, X: x, Y: y, Button: 1, Amount: 0.0}
+(** The middle of line n of the pane, the screen on its first line. *)
+yOf(n) = 4 + (n - 1) * 19 + 9
+clicked(n, state) = commands.Update(mouse("up", 200, yOf(n)), commands.Update(mouse("down", 200, yOf(n)), state))
+lineOfItem(item, state) = list.IndexOf(item, lists.Of(here(state)).Items)
+isClickRuns() = view.BufferName(here(clicked(lineOfItem("s", started()), started()))) == "*scratch*"
+isClickBlank() = view.BufferName(here(clicked(1, started()))) == "*start*"
+isDragNoRun() = (s -> view.BufferName(here(s)) == "*start*")(commands.Update(mouse("up", 200, yOf(lineOfItem("s", started()))), commands.Update(mouse("move", 200,
+  yOf(lineOfItem("k", started()))), commands.Update(mouse("down", 200, yOf(lineOfItem("s", started()))), started()))))
+
+defn isBare()
+  (** The frame draws no number in the gutter and no bar of the cursor on the start screen, only the band of its line. *)
+  code = view.LayoutOf(started()).Code
+  inCode = [c for c in view.View(started()) if dict.GetOr("Y", -1, c) >= code.Y and dict.GetOr("Y", -1, c) < code.Y + code.Height]
+  not list.Any([c.Kind == "text" and c.X < view.Gutter for c in inCode]) and not list.Any([c.Kind == "rect" and c.Width == 2 for c in inCode])
+end
+isListNumbered() = list.Any([c.Kind == "text" and c.X < view.Gutter and c.Text == "1" for c in view.View(press.Press(["k"], started()))])
+(** A change of the size of the window centres the screen again, the cursor on its line. *)
+isResized() = (s -> itemOf(s) == "f" and wordsOf(s) != wordsOf(started()))(commands.Update({Kind: "resize", Width: 1200, Height: 700}, played(["down"])))
+
+(* ---- The recent files kept *)
+
+isParsed() = value.Equal(Parsed("file /a.ce\nproject /p\nrun rm -rf /\nfile b.ce\nfile /c$(str.FromBytes([27]))d\nfile /a.ce\nproject  /q\n"), {Files: ["/a.ce"], Projects: ["/p"]})
+isWrittenRead() = value.Equal(Parsed(Written({Files: ["/a b.ce", "/c.ce"], Projects: ["/p"]})), {Files: ["/a b.ce", "/c.ce"], Projects: ["/p"]})
+isNotedFirst() = value.Equal(Noted("/b", ["/a", "/b", "/c"]), ["/b", "/a", "/c"])
+isNotedCapped() = value.Equal(Noted("/new", ["/$k" for k in 1..20]), list.Prepend("/new", ["/$k" for k in 1..19]))
+isMergedCapped() = value.Len(Merged([["/$k" for k in 1..15], ["/$k" for k in 10..30]])) == 20
+isParsedCapped() = value.Len(Parsed(str.Join("", ["file /$k\n" for k in 1..50])).Files) == 20
+isKeepable() = IsKeepable("/a b/c.ce") and not IsKeepable("a.ce") and not IsKeepable("/a\nb") and not IsKeepable("/$(str.Repeat(5000, "a"))")
+isStorePath() = StorePath("/x", "/h") == "/x/cemacs/recent.txt" and value.IsMissing(StorePath(missing, missing))
+
+defn noted(paths)
+  (** The editor on these files, one after the other made current, each through the Settle of the start screen, which keeps nothing on the disk: a person
+      with no folder of data, as Blank() is. *)
+  s = dict.Put("Dashboard", Blank(), view.Start([text.Of("", p) for p in paths], look, cell, 800, 600))
+  s.Config = config
+  for k in 1..value.Len(paths)
+    s.Current = k
+    s = commands.Settled(s)
+  end
+  s
+end
+isNoticed() = value.Equal(Of(noted(["/p/a.ce", "/p/b.ce"])).Files, ["/p/b.ce", "/p/a.ce"]) and value.Equal(Of(noted(["/p/a.ce", "/p/b.ce"])).Fresh, ["/p/b.ce", "/p/a.ce"])
+isNoticedOnce() = value.Equal(Of(commands.Settled(noted(["/p/a.ce"]))).Fresh, ["/p/a.ce"]) and Of(noted(["/p/a.ce"])).Last == "/p/a.ce"
+isNoticedNormal() = value.Equal(Of(noted(["/p/x/../a.ce"])).Files, ["/p/a.ce"])
+(** Nothing is due where there is no file to keep it in: a person with no folder of data, or a state made without the hooks. *)
+isNotDueNowhere() = not Moving(noted(["/p/a.ce"])) and Moving(dict.Put("Dashboard", dict.Put("Path", "/d/recent.txt", Of(noted(["/p/a.ce"]))), noted(["/p/a.ce"])))
+(** At the start, the first frame shows the keys of Entries(), and the first tick looks for them in the bindings: a key moved since shows there. *)
+defn startedWith(checked, bindings)
+  (** The start screen over *scratch* on these keys, its keys looked for in them or not. *)
+  s = view.Start([scratch.Buffer("/d/cemacs/scratch.ce", "x = 1", 0.0)], look, cell, 800, 600)
+  s.Config = () -> hooked(bindings)
+  commands.Settled(shown(checked, dict.Put("Dashboard", Blank(), s)))
+end
+startedUnchecked(bindings) = startedWith(false, bindings)
+moved() = dict.Put("C-x C-f", commands.Save, help.WithHelp(dict.Merge(emacs.Keys(), Keys())))
+ticked(state) = commands.Update({Kind: "tick", Seconds: 0.01}, state)
+isCheckedAtTick() = str.Contains("C-x C-f", wordsOf(startedUnchecked(moved()))) and Moving(startedUnchecked(moved())) and
+  str.Contains("C-c f f", wordsOf(ticked(startedUnchecked(moved())))) and not str.Contains("C-x C-f", wordsOf(ticked(startedUnchecked(moved())))) and
+  not Moving(ticked(startedUnchecked(moved())))
+isCheckedSame() = wordsOf(ticked(startedUnchecked(moved()))) == wordsOf(startedWith(true, moved())) and wordsOf(ticked(startedWith(true, moved()))) ==
+  wordsOf(startedWith(true, moved()))
+(** The first frame keeps the place of the recent files, which the first tick fills: the menu doesn't move. *)
+isRecentAtTick() = (a -> (b -> not str.Contains("The files you open", wordsOf(a)) and str.Contains("Recent files", wordsOf(a)) and
+  str.Contains("The files you open", wordsOf(b)) and rope.LineCount(here(a).Rope) == rope.LineCount(here(b).Rope) and lineOfItem("r", a) == lineOfItem("r", b))(ticked(a)))(
+  startedUnchecked(moved()))
+(** The rows are made once for the page: an event that changes neither the pane nor the time keeps them. *)
+isRowsKept() = value.Equal(lists.Of(here(started())).Rows, lists.Of(here(ticked(played(["down", "up"])))).Rows)
+isTimingMoves() = Moving(dict.Put("Launched", 1.0, dict.Put("Dashboard", dict.Put("Timing", true, Blank()), started()))) and not Moving(started())
+(** The tick it asks for: at once to complete the screen after the first frame, the rest of the keep delay while noted files wait, none else. *)
+isWakeAsNeeded() = (due -> Wake(startedUnchecked(moved())) == 0.0 and value.IsMissing(Wake(started())) and value.IsMissing(Wake(noted(["/p/a.ce"]))) and
+  Wake(due) == list.Max(0.0, scratch.KeepDelay() - commands.Still(due)))(dict.Put("Dashboard", dict.Put("Path", "/d/recent.txt", Of(noted(["/p/a.ce"]))),
+  noted(["/p/a.ce"])))
+(** The first tick after the first frame, which only the start screen asks for, runs its Idle alone, the screen completed; a config that asks for that
+    tick too, by its Wake or its Moving, has its Idle run as well, as every tick after does. *)
+idling(more) = Hooked(dict.Merge(emacs.Config(() -> moved()), more))
+withConfig(c, state) = dict.Put("Config", () -> c, state)
+idled(state) = dict.GetOr("Idled", false, state)
+isAloneTick() = (idle -> (first -> not idled(first) and str.Contains("C-c f f", wordsOf(first)) and idled(ticked(first)) and
+  idled(ticked(withConfig(idling({Idle: idle, Wake: st -> 0.0}), startedUnchecked(moved())))) and
+  idled(ticked(withConfig(idling({Idle: idle, Moving: st -> true}), startedUnchecked(moved())))))(
+  ticked(withConfig(idling({Idle: idle}), startedUnchecked(moved())))))(st -> dict.Put("Idled", true, st))
+
+(* ---- The setting *)
+
+withShows(word) = (c -> dict.Put("StartShows", () -> word, c))(emacs.Config(emacs.Keys))
+stateWith(c) = (s -> dict.Put("Config", () -> c, s))(view.Start([text.Of("", missing)], look, cell, 800, 600))
+isSetting() = emacs.StartShows() == "start" and startShows(stateWith(emacs.Config(emacs.Keys))) == "start" and startShows(stateWith(withShows("scratch"))) == "scratch" and
+  startShows(stateWith(withShows("empty"))) == "empty" and startShows(stateWith(withShows("Scratch"))) == "start" and startShows(stateWith({Keys: emacs.Keys})) == "start"

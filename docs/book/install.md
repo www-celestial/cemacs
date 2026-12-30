@@ -118,7 +118,8 @@ test`, `cesia check` and `cesia doc` in the folder of Cemacs say `cesia.toml:4:1
 
 ## Starting it
 
-`bin/cemacs` opens the files it is given, or `*scratch*`, a buffer where Cesia runs at once, with no file:
+`bin/cemacs` opens the files it is given, or with none its [start screen](first-steps.md#the-start-screen), where a key
+goes to a recent file, a folder, a project or `*scratch*`, a buffer where Cesia runs at once:
 
 ```bash
 bin/cemacs notes.ce
@@ -129,13 +130,17 @@ cells run, as [Cells](cells.md#the-view-of-an-app) tells. A word that starts wit
 option, and `--` ends them, so `bin/cemacs -- --app` opens a file named `--app`; an option that no app takes stops Cemacs
 before its window opens, with `cemacs: unknown option --x (known: --app)` on the standard error and the exit code 2.
 
-It is a small `bash` script. It finds the folder of Cemacs from its own place, even through a symbolic link, makes `user/`
-with `tools/user.sh` if it is missing, and runs:
+It is a small `bash` script. It keeps the instant it started, from Bash's `EPOCHREALTIME`, which starts no process, finds the
+folder of Cemacs from its own place, even through a symbolic link, makes `user/` with `tools/user.sh` if it is missing, and
+runs:
 
 ```bash
 cesia run --allow read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME,ffi=SDL3,ffi=SDL3_ttf --allow "exec=$(readlink -f "$(command -v cesia)")" \
-  "$home/src/cemacs.ce" "$home" "$@"
+  "$home/src/cemacs.ce" "$home" ${started:+"--started=$started"} "$@"
 ```
+
+`--started=` gives that instant to Cemacs, which the [start screen](first-steps.md#the-start-screen) uses to tell what the
+whole start took; a Bash older than 5.0, which has no `EPOCHREALTIME`, gives none, and the start screen then shows no time.
 
 The test of `user/` is one of the shell itself, `[ -e "$home/user" ]`, which starts no process: only the first start runs
 `tools/user.sh`, which copies the template beside `user/` and then renames it, so that a copy cut short leaves no half
@@ -167,7 +172,7 @@ A relative path you give it is read from the folder you are in, not from the fol
 ### From its folder, with reload
 
 `cesia do dev`, from the folder of Cemacs, runs the task `dev` of its `cesia.toml`: the same program and permissions, under
-`--watch`, so that a change of Cemacs's code, or of `user/`, reloads in the window that runs. It opens `*scratch*`, and
+`--watch`, so that a change of Cemacs's code, or of `user/`, reloads in the window that runs. It opens the start screen, and
 reads its fonts from `./fonts`, so it must start from that folder. See
 [Changing Cemacs](customising.md#reloading-cemacs-while-it-runs).
 
@@ -176,10 +181,11 @@ reads its fonts from `./fonts`, so it must start from that folder. See
 run = ["tools/dev.sh"]
 ```
 
-`tools/dev.sh` makes `user/` if it is missing, as `bin/cemacs` does, then shows the command it runs, and runs it:
+`tools/dev.sh` makes `user/` if it is missing, as `bin/cemacs` does, then shows the command it runs, and runs it, with the
+folder `.` and the instant it started, as `bin/cemacs` gives them:
 
 ```bash
-cesia run --allow ffi=SDL3,ffi=SDL3_ttf,read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME --allow "exec=$(readlink -f "$(command -v cesia)")" --watch src/cemacs.ce
+cesia run --allow ffi=SDL3,ffi=SDL3_ttf,read,write,exec=cesia,exec=git,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME --allow "exec=$(readlink -f "$(command -v cesia)")" --watch src/cemacs.ce . ${started:+"--started=$started"}
 ```
 
 The task is a script and not the program itself, since Cesia reads the folders of the code before it runs a program, and

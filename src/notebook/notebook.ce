@@ -61,7 +61,7 @@ defn runOf(b)
 end
 
 (** Does the text of a buffer have a cell marker? A file of cells is a file of Cesia with one, or *scratch* with one. *)
-IsCells(b) = runsCesia(b) and value.Len(nb.Parse(rope.Text(b.Rope))) > 1
+IsCells(b) = runsCesia(b) and value.IsSome(rope.Find("%%", 0, b.Rope)) and value.Len(nb.Parse(rope.Text(b.Rope))) > 1
 
 (** Can a buffer have a session: is it of Cesia, a file or a text kept as *scratch* is? *)
 runsCesia(b) = not lists.IsList(b) and indent.IsCesia(b)
@@ -5613,7 +5613,30 @@ defn tick(state)
   s = viewing(s)
   k = s.Current
   s = widened(k, s)
-  if k <= value.Len(s.Buffers) and (commands.Still(s) >= 0.5 or not dict.Has("CellsSeen", s.Buffers[k])) rested(k, moved(k, s)) else s end
+  if k <= value.Len(s.Buffers) and (commands.Still(s) >= RestDelay() or not dict.Has("CellsSeen", s.Buffers[k])) rested(k, moved(k, s)) else s end
+end
+
+(** The seconds with no key after which the text of a buffer rests, and its cells are read again: see rested. *)
+RestDelay() = 0.5
+
+defn Wake(state)
+  (** The seconds until the current buffer rests, when its cells are to be read again: the rest of RestDelay() for one whose text changed since it was
+      read, at once for one never read that may have cells, missing for one read in this version, one that is no file of Cesia, and one never read with
+      no run and no %% in its text, which a marker of a cell needs: *scratch* as it starts, or a file just opened, asks for no tick, and the editor
+      starts, draws and sleeps with none. The tick then is the one the cells need. Nothing of this runs before the first frame, since sdl.Run asks for
+      the wake only after drawing it; a buffer never read is read at the first tick that comes, as the one of the check, and a %% typed asks for one. *)
+  k = state.Current
+  if k > value.Len(state.Buffers)
+    return missing
+  end
+  b = state.Buffers[k]
+  if not runsCesia(b) or dict.GetOr("CellsSeen", -1, b) == b.Version
+    return missing
+  end
+  if dict.Has("CellsSeen", b)
+    return list.Max(0.0, RestDelay() - commands.Still(state))
+  end
+  if value.IsMissing(runOf(b)) and value.IsMissing(rope.Find("%%", 0, b.Rope)) missing else 0.0 end
 end
 
 defn rested(k, state)
@@ -5670,13 +5693,14 @@ defn Closing(k, state)
 end
 
 defn Hooked(config)
-  (** A config with the hooks of the cells over those it has, as the check's: at each tick, its Idle then the cells'; it moves while either needs; before a
-      buffer closes, its session ends; after each event, its Settle then the cells', which keep the fold of each file shown as an app; at the start, its
-      Start then the cells', which show the files of cells as apps with --app, one of its Options. *)
+  (** A config with the hooks of the cells over those it has, as the check's: at each tick, its Idle then the cells'; it moves while either needs, and
+      wakes at the earlier of the two; before a buffer closes, its session ends; after each event, its Settle then the cells', which keep the fold of
+      each file shown as an app; at the start, its Start then the cells', which show the files of cells as apps with --app, one of its Options. *)
   c = config
   idle = dict.GetOr("Idle", s -> s, config)
   saved = dict.GetOr("Saved", s -> s, config)
   moving = dict.GetOr("Moving", s -> false, config)
+  wake = dict.GetOr("Wake", s -> missing, config)
   closing = dict.GetOr("Closing", (k, s) -> s, config)
   settle = dict.GetOr("Settle", s -> s, config)
   start = dict.GetOr("Start", s -> s, config)
@@ -5684,6 +5708,7 @@ defn Hooked(config)
   c.Idle = s -> tick(idle(s))
   c.Saved = saved
   c.Moving = s -> moving(s) or Moving(s)
+  c.Wake = s -> commands.Earliest(wake(s), Wake(s))
   c.Closing = (k, s) -> closing(k, Closing(k, s))
   c.Settle = s -> appsKept(settle(s))
   c.Start = s -> appStarted(start(s))

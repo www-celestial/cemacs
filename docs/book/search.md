@@ -188,6 +188,13 @@ To find a key without knowing it:
 - Press `?` after a prefix key, as `C-x ?`, `C-c ?` or `C-c f ?`: a list of every key that starts with that prefix, at any
   depth, with the name of its command and the first line of its documentation. Typing filters it, and Enter closes the list and
   runs the key under the cursor, as if you had pressed it.
+- Press `M-x`: a list of every command by its name, with its keys and the first line of its documentation, as Emacs's
+  `M-x`. Typing filters the names, the best first by the score of [How a filter matches](#how-a-filter-matches), and Enter
+  runs the command under the cursor in the buffer you came from. The commands you ran by `M-x` come first the next time,
+  the last one at the top, so that one you have no key for is a few letters away. The commands without a key that the
+  config gives, its `Commands`, are listed too: see [Customising](customising.md#a-command-of-your-own).
+
+![M-x with split typed: SplitBelow and SplitRight first, each with its keys, C-x 2 and C-c w s, C-x 3 and C-c w v, and the first line of its documentation, and the prompt line where the typed words filter the names.](images/keys-mx.png)
 
 The keys that only a list has, such as `C-c n` in the folder manager, are not in these lists. [Keys](keys.md) has the full
 table.

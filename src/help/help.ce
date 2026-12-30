@@ -1,5 +1,5 @@
-(** The keys of a pair: C-x ? lists every key that starts with C-x, with the command it runs and what that command does, and so for each first key of a pair.
-    Typing filters them, and enter runs the one under the cursor. *)
+(** The keys of a pair and the commands by their name: C-x ? lists every key that starts with C-x, with the command it runs and what that command does, and
+    so for each first key of a pair; M-x lists every command by its name. Typing filters them, and enter runs the one under the cursor. *)
 use core/color
 use core/commands
 use core/keys
@@ -29,16 +29,24 @@ defn ShowKeys(state)
   Show(str.Slice(1, value.Len(chords) - 2, chords), state)
 end
 
+defn described(f)
+  (** What the documentation of a function says of it, read once: {Full, Name, Text}, its name with its package as cesia doc writes it, commands.Save, its
+      name without, as the hint band shows it, Save, and the first line of its text; or missing for a function without documentation, as s -> ... A
+      command of keys.Later is read by its name, from its source: its package doesn't load. *)
+  doc = cesia.Doc(keys.Documented(f))
+  if value.IsMissing(doc)
+    return missing
+  end
+  parts = str.Split("\n\n", doc)
+  full = str.Split("(", str.Split("\n", doc)[1])[1]
+  {Full: full, Name: list.Last(str.Split(".", full)), Text: if value.Len(parts) > 1 str.Split("\n", parts[2])[1] else "" end}
+end
+
 defn about(f)
   (** The name of a function without its package, as the hint band shows it, and the first sentence of its doc; a function without a name, as s -> ...,
       has neither. *)
-  doc = cesia.Doc(f)
-  if value.IsMissing(doc)
-    return {Name: "(a function)", Text: ""}
-  end
-  parts = str.Split("\n\n", doc)
-  text = if value.Len(parts) > 1 str.Split("\n", parts[2])[1] else "" end
-  {Name: keys.NameOf(f), Text: text}
+  d = described(f)
+  if value.IsMissing(d) {Name: "(a function)", Text: ""} else {Name: d.Name, Text: d.Text} end
 end
 
 defn Show(first, state)
@@ -61,6 +69,89 @@ end
 
 defn run(key, state)
   (** Enter: the list closes, and the command of the key under the cursor runs, as if the key were pressed. *)
-  f = commands.Bindings(state)[key]
-  f(commands.ToBuffer(lists.Of(state.Buffers[state.Current]).Back, state))
+  keys.Ran(commands.Bindings(state)[key], commands.ToBuffer(lists.Of(state.Buffers[state.Current]).Back, state))
+end
+
+(* ---- A command by its name *)
+
+(** The key that runs a command by its name: M-x, as in Emacs. src/cemacs.ce merges it with the keys of the apps. *)
+Keys() = {"M-x": ByName}
+
+(** How many of the commands run by M-x it keeps, to list them first the next time, the last one run at the top. *)
+RecentMost() = 10
+
+defn named(bindings, more)
+  (** The commands that M-x lists, each once, by the name with its package that its documentation gives: {Full, Name, Text, Run, Keys}. Those of the
+      bindings, with every key that runs them, the one of fewest chords first, then the shortest; then those of more, a dict of a name and a command, the commands of the config that
+      have no key, by that name. A binding that names a group, the ? of each prefix key and a function without documentation, as s -> ..., which no name
+      finds, are left out; a command of more keeps the name it was given. *)
+  found = dict.Dict()
+  for k in list.Sort(dict.Keys(bindings))
+    f = bindings[k]
+    d = if value.IsText(f) or str.EndsWith(" ?", k) missing else described(f) end
+    if value.IsSome(d)
+      one = dict.GetOr(d.Full, {Full: d.Full, Name: d.Name, Text: d.Text, Run: f, Keys: []}, found)
+      one.Keys = list.Append(k, one.Keys)
+      found = dict.Put(d.Full, one, found)
+    end
+  end
+  for name in list.Sort(dict.Keys(more))
+    if not dict.Has(name, found)
+      d = described(more[name])
+      found = dict.Put(name, {Full: name, Name: name, Text: if value.IsMissing(d) "" else d.Text end, Run: more[name], Keys: []}, found)
+    end
+  end
+  dict.Dict([{Key: full, Value: keysSorted(found[full])} for full in dict.Keys(found)])
+end
+
+(** A command of named with its keys in order: the one of fewest chords first, then the shortest. *)
+keysSorted(c) = dict.Put("Keys", list.SortBy(k -> value.Len(str.Split(" ", k)) * 1000 + value.Len(k), c.Keys), c)
+
+defn ShownNames(found)
+  (** The name that M-x shows for each command of named, by its full name: the one without its package, Save, unless two commands have it, which keep
+      theirs, as commands.Run and notebook.Run.
+
+        ShownNames({"a.Run": {Name: "Run"}, "b.Run": {Name: "Run"}, "c.Save": {Name: "Save"}})["c.Save"] --> "Save"
+        ShownNames({"a.Run": {Name: "Run"}, "b.Run": {Name: "Run"}, "c.Save": {Name: "Save"}})["a.Run"] --> "a.Run" *)
+  counts = list.Reduce((acc, full) -> dict.Put(found[full].Name, dict.GetOr(found[full].Name, 0, acc) + 1, acc), dict.Dict(), dict.Keys(found))
+  dict.Dict([{Key: full, Value: if counts[found[full].Name] > 1 full else found[full].Name end} for full in dict.Keys(found)])
+end
+
+(** The commands run by M-x before, the last one first, as the state keeps them. *)
+recentOf(state) = dict.GetOr("ByName", [], state)
+
+defn orderOf(found, recent)
+  (** The full names of the commands of named in the order of the list: those run by M-x before first, the last one at the top, then the others by name. *)
+  kept = [full for full in recent if dict.Has(full, found)]
+  rest = list.SortBy(full -> str.Lower(found[full].Name), [full for full in dict.Keys(found) if not (full in kept)])
+  list.Concat(kept, rest)
+end
+
+defn rowsOf(found, recent)
+  (** The rows of M-x: the name of each command, the keys that run it and the first line of what it does, in colors. The filter reads the name alone. *)
+  order = orderOf(found, recent)
+  names = ShownNames(found)
+  keysText = dict.Dict([{Key: full, Value: str.Join(", ", found[full].Keys)} for full in order])
+  nameWidth = list.Reduce((w, full) -> list.Max(w, value.Len(names[full])), 0, order)
+  keyWidth = list.Min(KeysWidth(), list.Reduce((w, full) -> list.Max(w, value.Len(keysText[full])), 0, order))
+  [(parts -> {Words: str.Trim(str.Join("", [p[2] for p in parts])), Parts: parts, Key: names[full], Item: full})([[color.Name, str.PadRight(nameWidth, " ", names[full])],
+    [color.Plain, "  "], [color.Keyword, str.PadRight(keyWidth, " ", keysText[full])], [color.Plain, "  "], [color.Comment, found[full].Text]]) for full in order]
+end
+
+(** The widest that the keys of a row of M-x are padded to: a command with more keys pushes its text further. *)
+KeysWidth() = 24
+
+defn ByName(state)
+  (** M-x: lists every command by its name, those run by M-x before first, each with the keys that run it and what it does; typing filters the names, the
+      best first, and Enter runs the one under the cursor in the buffer the list was opened from, as its key would. The commands are those of the keys,
+      and those that the Commands of the config gives, which have none: user/config can add its own there. *)
+  found = named(commands.Bindings(state), commands.Setting("Commands", () -> dict.Dict(), state))
+  commands.ShowList("M-x", rowsOf(found, recentOf(state)), () -> {"enter": (full, s) -> ran(full, found, s)}, state, label = "M-x ", ranked = true)
+end
+
+defn ran(full, found, state)
+  (** Enter in M-x: the list closes, the command runs in the buffer the list was opened from, and M-x keeps it first among those it ran. *)
+  s = commands.ToBuffer(lists.Of(state.Buffers[state.Current]).Back, state)
+  s = dict.Put("ByName", list.Take(RecentMost(), list.Prepend(full, [n for n in recentOf(s) if n != full])), s)
+  keys.Ran(found[full].Run, s)
 end

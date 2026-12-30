@@ -314,15 +314,8 @@ end
 
 (* ---- Deletions *)
 
-defn deletesToTrash(state)
-  (** Do deletions move to the trash, as the DeleteToTrash of the config says? A config without it does, as one from before this setting. *)
-  f = dict.GetOr("Config", missing, state)
-  if value.IsMissing(f)
-    return true
-  end
-  setting = dict.GetOr("DeleteToTrash", () -> true, f())
-  setting() != false
-end
+(** Do deletions move to the trash, as the DeleteToTrash of the config says? A config without it does, as one from before this setting. *)
+deletesToTrash(state) = commands.Setting("DeleteToTrash", () -> true, state) != false
 
 Delete(state) = withTargets(deleting, state)   (** D, C-c k: deletes the files, after a question, to the trash or for good as DeleteToTrash says. *)
 

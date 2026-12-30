@@ -613,3 +613,28 @@ use, and words apart, `ml lib`, match in any order. Enter opens the file under t
 The list is read once, when it opens: a file made after it is not in it until `C-x p f` again. Outside any Git repository,
 the prompt line says `FOLDER/ is in no Git repository.`, and nothing opens. Cemacs runs Git with the permission `exec=git`:
 see [Install](install.md#starting-it).
+
+## Recent files and projects
+
+| Keys | Command | What it does |
+|---|---|---|
+| `C-c f r` | [dashboard.RecentFiles] | lists the files you opened last, the last first; typing filters them, Enter opens one |
+| `C-x p p` | [dashboard.RecentProjects] | lists the projects of those files; Enter lists the files of one, as `C-x p f` does |
+| `C-c o s` | [dashboard.StartScreen] | shows the [start screen](first-steps.md#the-start-screen), with the first five recent files |
+
+Cemacs notes a file when its buffer becomes the one you edit: opened, or gone back to with `C-x b` or the list of buffers. The
+last noted comes first, and a list keeps twenty files at most; the project of a file is the folder above it that holds a
+`.git`, a folder or the file of a Git worktree, as Git finds the root of a repository, and twenty projects are kept too.
+`C-x p p` is the key of Emacs's `project-switch-project`.
+
+The lists are kept in the folder of your data, `~/.local/share/cemacs/recent.txt`, or `$XDG_DATA_HOME/cemacs/` when that is
+set, beside the text of `*scratch*`: a text of one line each, `file PATH` or `project ROOT`. They are written a second after
+your last key and when Cemacs ends, as a save writes, through a new file renamed over the old, in a folder that is yours
+alone; and merged with what another Cemacs wrote there meanwhile, its files after yours. A start writes nothing until a file
+opens.
+
+The file is read once: at a start that shows the start screen, or else at the first `C-c f r` or `C-x p p`. A line that is
+neither kind, a path that doesn't start at the root or holds a control character, and a file over 64 KiB are left out, so a
+file broken by hand costs nothing and shows nothing wrong. A file or a project that is no longer there is not listed, and one
+that went between the list and Enter is a message, not a new empty file. Nothing in the file ever runs: its paths are shown,
+and opened as files or as projects when you ask.

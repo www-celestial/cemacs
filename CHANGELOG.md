@@ -1,5 +1,49 @@
 # Changelog
 
+## Unreleased
+
+### Editing
+
+- A start screen, `*start*`, when Cemacs starts with no file, as Doom Emacs's dashboard: CEMACS in letters of blocks drawn
+  for it, a menu of where to go, each line with its letter, a hint and the key that does the same anywhere, the five files
+  opened last, and the time from `bin/cemacs` to the first frame, measured at that start, with the version of Cesia. A
+  letter, Enter or a click runs a line; it is text only, centred again when the window changes size. `C-c o s` shows it
+  again, `C-c f r` lists the recent files and `C-x p p` the recent projects, their Git repositories, both kept in
+  `recent.txt` beside `*scratch*`, written once Cemacs rests and when it ends; `StartShows` chooses the start screen,
+  `*scratch*` as before, or an empty buffer.
+- `*scratch*` is behind the start screen when Cemacs starts with no file, `s` there, and in the list of buffers as before.
+- `M-x` lists every command by its name, those of the keys and those of the config's `Commands`, which have none, each
+  with its keys and the first line of its documentation; typing filters the names by fzy's score, Enter runs the one under
+  the cursor in the buffer it came from, and the commands it ran come first the next time.
+
+### Speed
+
+- A frame is drawn only when it differs from the screen, and the editor sleeps until the tick a wait needs: a still Cemacs
+  uses far less of the processor. `*scratch*` is checked only once it changes.
+- The code of the start screen loads only when it shows: a start with a file reads none of it.
+
+### Fixes
+
+- Each hook of the config is read on its own, `Idle`, `Saved`, `Moving` and `Wake`, and one that a config lacks does
+  nothing: a config with an `Idle` and a `Wake` but no `Saved` or `Moving`, as *scratch*'s hooks over `emacs.Config` made
+  one, had none of them run.
+- A search selects the place it found at each key without reading every line of the screen: 37 keys of a search in a file
+  of 1,700 lines took 0.4 to 1.0 s of frames, up to 0.4 s for one key, and take 36 to 44 ms again.
+- A `CheckDelay` set in `user/` counts: the check and the signature of a call waited for the half second of the default,
+  as their hooks read the setting from the config before the changes of `user/`. An app reads a setting at the time it
+  needs it with `commands.Setting`, which `DeleteToTrash` uses too.
+
+### The book
+
+- The chapter First steps shows the start screen in both themes, in English and in French, with words for those who can't see it.
+
+### Changing Cemacs
+
+- An app may load at its first use rather than at each start: `keys.Later` binds a key to a command by its full name, which
+  the hints, `C-h k` and `M-x` read from the source, and loads its package when the key comes; `commands.LaterHooks` keeps the
+  hooks of the config until the app's `needs` holds, then gives the app's own, and its `wakes` asks meanwhile for the tick
+  it is due at. Changing Cemacs shows both.
+
 ## 0.1.0 (2026-12-10)
 
 The first release: `git clone --branch v0.1.0 https://github.com/www-celestial/cemacs`. Cemacs needs Cesia 1.3. Versions

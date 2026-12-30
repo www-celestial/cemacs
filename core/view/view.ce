@@ -418,8 +418,9 @@ markColor(m) = if isError(m) ErrorColor else WarningColor end
 markWords(m) = if isError(m) errorWords else warningWords end
 
 defn line(b, n, full, y, columns, rect, look)
-  (** The commands of line n of a buffer, whose text is full: its number, then one text per token, or one plain text for the row of a list. The line is cut to
-      the columns on the screen before it is read; its tokens are the ones follow kept for this text, width and state, if it kept them. *)
+  (** The commands of line n of a buffer, whose text is full: its number, but in a bare list, then one text per token, or one plain text for the row of a
+      list. The line is cut to the columns on the screen before it is read; its tokens are the ones follow kept for this text, width and state, if it kept
+      them. *)
   th = look.Theme
   cw = look.Width("M", "code")
   width = b.Left + columns
@@ -427,8 +428,7 @@ defn line(b, n, full, y, columns, rect, look)
   tokens = if lists.IsList(b) rowTokens(lists.PartsAt(n, b), cutTo(width, full)) else tokensOf(full, b.Left, width, stateAt(n, b), keptRows(b), n, dict.Dict()).Tokens end
   x0 = rect.X + Gutter
   here = marksAt(n, b)
-  numbered = inside("code", rect.X + Gutter - 16 - value.Len("$n") * cw, y, "$n", if value.Len(here) > 0 markColor(here[1]) else th.Faint end)
-  out = [numbered]
+  out = if lists.IsBare(lists.Of(b)) [] else [inside("code", rect.X + Gutter - 16 - value.Len("$n") * cw, y, "$n", if value.Len(here) > 0 markColor(here[1]) else th.Faint end)] end
   for token in visible(tokens, if lists.IsList(b) 0 else b.Left end, b.Left)
     out = list.Append(inside("code", x0 + (token[3] - b.Left) * cw, y, token[2], th.Syntax[token[1]]), out)
   end
@@ -906,7 +906,8 @@ end
 
 defn selection(b, lines, lay, look, lineY)
   (** The selection of a buffer on the lines drawn as code, in order: one rectangle per line, from the mark to the cursor. A line that the selection crosses
-      is filled one character past its end, to show that its line end is selected. *)
+      is filled one character past its end, to show that its line end is selected. Only the lines it crosses are read: a line of the screen outside it
+      costs two comparisons. *)
   ends = text.Selection(b)
   if value.IsMissing(ends)
     return []
@@ -915,20 +916,22 @@ defn selection(b, lines, lay, look, lineY)
   cell = lay.Cell
   out = []
   for n in lines
-    from = if n == ends.First.Line ends.First.Column else 0 end
-    to = if n == ends.Last.Line ends.Last.Column else text.LineWidth(n, b) + 1 end
-    a = list.Max(from, b.Left)
-    z = list.Min(to, b.Left + lay.Columns)
-    if n >= ends.First.Line and n <= ends.Last.Line and z > a
-      out = list.Append(rectCommand(columnX(a - b.Left, rect, cell), lineY(n), (z - a) * cell.Width, cell.Height, look.Theme.Fill), out)
+    if n >= ends.First.Line and n <= ends.Last.Line
+      from = if n == ends.First.Line ends.First.Column else 0 end
+      to = if n == ends.Last.Line ends.Last.Column else text.LineWidth(n, b) + 1 end
+      a = list.Max(from, b.Left)
+      z = list.Min(to, b.Left + lay.Columns)
+      if z > a
+        out = list.Append(rectCommand(columnX(a - b.Left, rect, cell), lineY(n), (z - a) * cell.Width, cell.Height, look.Theme.Fill), out)
+      end
     end
   end
   out
 end
 
 defn code(b, lay, look, focused, marks)
-  (** The code area of a buffer in a pane: the band of the current line, the lines on the screen and the cursor bar. Only the pane being edited, focused, has
-      the band and a bright bar. Marks are those of a run: a dot in the gutter for a breakpoint, a band of color on the line where the program stopped,
+  (** The code area of a buffer in a pane: the band of the current line, the lines on the screen and the cursor bar, which a bare list has not. Only the pane
+      being edited, focused, has the band and a bright bar. Marks are those of a run: a dot in the gutter for a breakpoint, a band of color on the line where the program stopped,
       and the value of an eval at the end of its line, in grey and not in the file. With a fold, a hidden line has no row and draws nothing, the blocks
       under it but; a title draws its words in the strong font, with the band of the cursor and no bar. *)
   th = look.Theme
@@ -989,7 +992,7 @@ defn code(b, lay, look, focused, marks)
     out = list.Concat(out, blocksIn(b, top, last, lay, look, lineY, under))
   end
   out = list.Concat(out, marked(b, drawn, lay, look, lineY))
-  if onScreen(here) and not isTitle(here, under) and b.Cursor.Column >= b.Left and b.Cursor.Column - b.Left < lay.Columns
+  if onScreen(here) and not isTitle(here, under) and b.Cursor.Column >= b.Left and b.Cursor.Column - b.Left < lay.Columns and not lists.IsBare(lists.Of(b))
     out = list.Append(rectCommand(columnX(b.Cursor.Column - b.Left, rect, cell), lineY(here), 2, cell.Height, if focused th.Bright else th.Faint end), out)
   end
   out

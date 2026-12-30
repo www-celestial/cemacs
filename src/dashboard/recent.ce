@@ -1,0 +1,123 @@
+(* The recent files and projects that the start screen and C-c f r, C-x p p show. They are kept in the folder of the person's data, beside *scratch*, in
+   recent.txt, a small text of one line each, "file PATH" or "project ROOT", the last opened first: Recent() of each kind at most. A file is noted when its
+   buffer becomes the current one, in the Settle of the config; its project is the folder above it that holds .git, as Git finds it. What was noted is
+   written once no key came for a second, as *scratch* is, and when the editor ends: through a new file renamed over the old, in a folder of the person's
+   alone, merged with what another Cemacs wrote there meanwhile. The text is read once, at the start that shows the start screen, or else at its first use;
+   a line that isn't one of the two kinds, a path not from the root or one with a control character is left out, and a text over ReadLimit() bytes is
+   read as none. Nothing from it ever runs: its paths are shown, and opened as files or projects when the person asks. *)
+use core/files
+use src/folders
+use src/scratch
+use std/list
+use std/regex
+use std/result
+use std/sys
+use std/text as str
+use std/value
+
+(** How many files, and how many projects, the list keeps: the last opened. *)
+Recent() = 20
+
+(** The largest text of recent.txt that is read, in bytes: a larger one is read as an empty list. *)
+ReadLimit() = 65536
+
+(** The file of the recent files and projects, in the folder of the person's data, or missing when the person has none.
+
+      StorePath(missing, "/home/a") --> "/home/a/.local/share/cemacs/recent.txt" *)
+StorePath(xdg, home) = (f -> if value.IsMissing(f) missing else "$f/recent.txt" end)(scratch.Folder(xdg, home))
+
+(** A list with the path put first, and taken from where it was, cut to Recent().
+
+      Noted("/b", ["/a", "/b"]) --> ["/b", "/a"] *)
+Noted(path, paths) = list.Take(Recent(), list.Prepend(path, [p for p in paths if p != path]))
+
+(** The paths of the lists, in order, each once, cut to Recent().
+
+      Merged([["/a", "/b"], ["/b", "/c"]]) --> ["/a", "/b", "/c"] *)
+Merged(lists) = list.Take(Recent(), list.Unique(list.Flatten(lists)))
+
+(** The control characters, as a class of std/regex, as core/lists writes them: each but the zero byte, which no path holds. *)
+controls() = "[$(str.FromBytes([1]))-$(str.FromBytes([31, 127]))]"
+
+(** Can a path be kept: from the root, with no control character, a line end or a tab, and no longer than 4,096 bytes? *)
+IsKeepable(path) = value.IsText(path) and str.StartsWith("/", path) and str.ByteLength(path) <= 4096 and not regex.Test(controls(), path)
+
+defn Parsed(words)
+  (** The recent files and projects of the text of recent.txt, {Files, Projects}, in their order, each once and at most Recent(): a line that is neither
+      "file PATH" nor "project PATH" with a path from the root, or that holds a control character, is left out. A text with no control character but its
+      line ends, as Cemacs writes it, is searched once for them, not each path.
+
+        Parsed("file /a.ce\nproject /p\nrun rm\nfile b.ce\n").Files --> ["/a.ce"] *)
+  fs = []
+  ps = []
+  for line in str.Lines(words)
+    if str.StartsWith("file ", line)
+      fs = list.Append(str.ByteSlice(6, str.ByteLength(line), line), fs)
+    else if str.StartsWith("project ", line)
+      ps = list.Append(str.ByteSlice(9, str.ByteLength(line), line), ps)
+    end
+  end
+  clean = not regex.Test(controlsButLineEnd(), words)
+  kept(paths) = [p for p in paths if str.StartsWith("/", p) and str.ByteLength(p) <= 4096 and (clean or IsKeepable(p))]
+  {Files: Merged([kept(fs)]), Projects: Merged([kept(ps)])}
+end
+
+(** The control characters but the line end, as a class of std/regex. *)
+controlsButLineEnd() = "[$(str.FromBytes([1]))-$(str.FromBytes([9, 11]))-$(str.FromBytes([31, 127]))]"
+
+(** The text of recent.txt for the recent files and projects, {Files, Projects}: a line for each, the files first.
+
+      Written({Files: ["/a.ce"], Projects: ["/p"]}) --> "file /a.ce\nproject /p\n" *)
+Written(r) = str.Join("", list.Concat(["file $p\n" for p in r.Files], ["project $p\n" for p in r.Projects]))
+
+defn Read(path)
+  (** The recent files and projects kept at path, {Files, Projects}, both empty when there is no such file, or it can't be read, is no regular file, is
+      larger than ReadLimit() bytes or isn't text. *)
+  none = {Files: [], Projects: []}
+  if value.IsMissing(path)
+    return none
+  end
+  st = sys.Stat(path)
+  if result.IsErr(st) or not st.Value.IsFile or st.Value.Size > ReadLimit()
+    return none
+  end
+  words = sys.Read(path)
+  if result.IsErr(words) or not files.IsText(words.Value) none else Parsed(words.Value) end
+end
+
+defn ProjectOf(path)
+  (** The project of a file at a path from the root: the nearest folder above it that holds .git, a folder or the file of a worktree, or missing. *)
+  dir = folders.Parent(path)
+  for k in 1..64
+    if sys.Exists("$dir/.git")
+      return dir
+    end
+    if dir == "/"
+      return missing
+    end
+    dir = folders.Parent(dir)
+  end
+  missing
+end
+
+defn Write(path, r)
+  (** Writes the recent files and projects at path, through a new file renamed over the old, in a folder of the person's alone: Ok, or an Err that says
+      why. *)
+  sys.Mkdir(files.FolderOf(path), private = true)?
+  done = files.Replace(path, Written(r))
+  if result.IsErr(done) and done.Error.Kind != "saved" result.Err(done.Error.Message) else result.Ok(path) end
+end
+
+defn Existing(n, paths)
+  (** The paths of the list that are still there, at most n, looked at in order until n are found, so that a list of twenty costs twenty looks at most. *)
+  out = []
+  for p in paths
+    if value.Len(out) >= n
+      return out
+    end
+    if sys.Exists(p)
+      out = list.Append(p, out)
+    end
+  end
+  out
+end

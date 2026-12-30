@@ -33,6 +33,7 @@ timeout -s KILL 60 cesia run --allow read,write,exec=cesia,exec=mktemp,exec=rm,e
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/cells-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/repl-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm --allow "exec=$(readlink -f "$(command -v cesia)")" tests/scratch-check.ce
+timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=HOME,env=XDG_DATA_HOME tests/dashboard-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/sliders-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/inputs-check.ce
 timeout -s KILL 60 cesia run --allow read,write,exec=mktemp,exec=rm,env=PWD --allow "exec=$(readlink -f "$(command -v cesia)")" tests/anim-check.ce
@@ -56,8 +57,8 @@ trash=$(mktemp -d)
 XDG_DATA_HOME="$trash" timeout -s KILL 60 cesia run --allow read,write,exec=cesia,exec=mkfifo,env=HOME,env=PWD,env=SHELL,env=XDG_DATA_HOME tests/folders-check.ce
 rm -rf "$trash"
 SDL_VIDEODRIVER=dummy timeout -s KILL 60 cesia run --allow read,write,exec=cesia,ffi=SDL3,ffi=SDL3_ttf tests/window-check.ce
-# tools/shots.ce, which makes the pictures of the book: one tiny shot comes out as a PNG of its size. Its *scratch*, a buffer of Cesia, is checked by
-# cesia check, as in every start of Cemacs.
-SDL_VIDEODRIVER=dummy timeout -s KILL 60 cesia run --allow ffi=SDL3,ffi=SDL3_ttf,read,write,exec=cesia,exec=mktemp,exec=rm tests/shots-check.ce
+# tools/shots.ce, which makes the pictures of the book: one tiny shot comes out as a PNG of its size. A buffer of Cesia that it changes may be checked
+# by cesia check.
+SDL_VIDEODRIVER=dummy timeout -s KILL 60 cesia run --allow ffi=SDL3,ffi=SDL3_ttf,read,write,exec=cesia,exec=mktemp,exec=rm,env=HOME,env=XDG_DATA_HOME tests/shots-check.ce
 tests/start-check.sh
 tests/reload-check.sh

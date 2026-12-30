@@ -251,8 +251,11 @@ defn Idle(state)
   s
 end
 
-(** Does a *scratch* wait to be kept? It takes ticks until then, as the check does. *)
+(** Does a *scratch* wait to be kept? It takes a tick then, as the check does: see Wake. *)
 Moving(state) = list.Any([due(b) for b in state.Buffers])
+
+(** The seconds until a *scratch* that changed is kept, KeepDelay() with no key, or missing when none waits: the tick the editor needs then. *)
+Wake(state) = if Moving(state) list.Max(0.0, KeepDelay() - commands.Still(state)) else missing end
 
 (** The state before buffer k closes: a *scratch* is kept, whatever its rest. *)
 Closing(k, state) = if due(state.Buffers[k]) kept(k, state) else state end
@@ -262,16 +265,16 @@ End(state) = list.Reduce((s, k) -> if due(s.Buffers[k]) kept(k, s) else s end, s
 
 defn Hooked(config)
   (** A config with *scratch* over what it has: its Start makes it, then runs the Start before; its Idle, its Closing and its End keep it, after or before
-      those of the config; it moves while either needs. *)
+      those of the config; its Wake is the earlier of the config's and its own. *)
   c = config
   start = dict.GetOr("Start", s -> s, config)
   idle = dict.GetOr("Idle", s -> s, config)
-  moving = dict.GetOr("Moving", s -> false, config)
+  wake = dict.GetOr("Wake", s -> missing, config)
   closing = dict.GetOr("Closing", (k, s) -> s, config)
   ending = dict.GetOr("End", s -> s, config)
   c.Start = s -> start(Started(s))
   c.Idle = s -> Idle(idle(s))
-  c.Moving = s -> moving(s) or Moving(s)
+  c.Wake = s -> commands.Earliest(wake(s), Wake(s))
   c.Closing = (k, s) -> closing(k, Closing(k, s))
   c.End = s -> ending(End(s))
   c

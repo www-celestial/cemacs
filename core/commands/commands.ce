@@ -1104,6 +1104,15 @@ defn ScrollMargin(state)
   end
 end
 
+defn Setting(name, otherwise, state)
+  (** A setting of the config the editor runs on, the value its function named name gives, or that of otherwise, a function, for a config without it. An
+      app reads its settings here, at the time it needs them, so that the changes of user/, which src/cemacs.ce makes over the config that the Hooked of
+      the app got, count.
+
+        Setting("CheckDelay", () -> 0.5, {}) --> 0.5 *)
+  dict.GetOr(name, otherwise, config(state))()
+end
+
 (** The config of a state that has none: no key, so that nothing runs that nobody bound, and plain settings. *)
 unconfigured() = {Keys: () -> dict.Dict(), PromptKeys: () -> dict.Dict(), MouseKeys: () -> dict.Dict(), PromptMouseKeys: () -> dict.Dict(), ListKeys: () -> dict.Dict(),
   CompleteKeys: () -> dict.Dict(), TabText: () -> "  ",
@@ -1207,14 +1216,15 @@ end
 
 (* ---- Lists: a buffer of rows that an app gives, which typing filters. See lists.ce for what a list holds. *)
 
-defn ShowList(name, rows, rowKeys, state, free = missing, label = missing, typed = missing, ranked = false)
+defn ShowList(name, rows, rowKeys, state, free = missing, label = missing, typed = missing, ranked = false, bare = false)
   (** Opens a list named name. rows is the rows, each {Words, Item} and maybe a Key, which the filter reads in place of the words, or a function that gives
       them from the state, for rows that change with it.
       rowKeys is a function that gives the keys of the list, whose functions take the item under the cursor and the state; free, if given, gives keys that take
       only the state, and so run with no row left. Typing filters the rows, and the ListKeys of the config take the filter back; label, if given, takes the
       place of "Filter: " before it, and typed gets each typed text and the state in place of the filter, which AddToFilter can still grow. With ranked, the
-      rows the filter keeps come the best first, by lists.Score, in place of their order. A list open already gives its place to this one, but one that
-      another pane shows, which stays there, as the folder of the other pane does for the copies of src/folders. *)
+      rows the filter keeps come the best first, by lists.Score, in place of their order; with bare, its rows are drawn as a page, without their numbers
+      and the bar of the cursor, as the start screen of src/dashboard is. A list open already gives its place to this one, but one that another pane shows,
+      which stays there, as the folder of the other pane does for the copies of src/folders. *)
   here = current(state)
   back = if lists.IsList(here) lists.Of(here).Back else state.Current end
   gone = listsLeaving(state)
@@ -1222,7 +1232,7 @@ defn ShowList(name, rows, rowKeys, state, free = missing, label = missing, typed
   back -= value.Len([k for k in gone if k < back])
   b = text.Of("", missing)
   b.List = {Name: name, Rows: rows, Keys: rowKeys, Free: free, Filter: "", Items: [], Back: list.Max(1, list.Min(back, value.Len(s.Buffers))), Shown: missing, Label: label,
-    Typed: typed, Ranked: ranked}
+    Typed: typed, Ranked: ranked, Bare: bare}
   s.Buffers = list.Append(b, s.Buffers)
   s.Current = value.Len(s.Buffers)
   refreshed(s)
@@ -1363,18 +1373,117 @@ end
 
 (* ---- Keys and events *)
 
-(** Does the editor need frames of its own? Only while keys wait for the next one and their hints aren't shown yet, or while an app waits for time to
-    pass, as a check does: the ticks count the time; while a program runs, since they read what it writes; and while a pane shows colors guessed, since
-    each tick reads more of the exact ones. *)
-Moving(state) = (state.Pending != "" and value.Len(hintsOf(state)) == 0) or hooks(state).Moving(state) or running(state) or view.Colouring(state)
+(** Does the editor need ticks? Only while keys wait for the next one and their hints aren't shown yet, or while an app waits for time to pass, as a
+    check does: the ticks count the time; while a program runs, since they read what it writes; and while a pane shows colors guessed, since each tick
+    reads more of the exact ones. Wake tells when the next one is due. *)
+Moving(state) = value.IsSome(Wake(state))
+
+defn Wake(state)
+  (** The seconds until the editor needs its next tick, 0 for at once, or missing for none, which sdl.Run reads as its wake, so that a wait costs no pass:
+      at once while a program runs, while a pane shows colors guessed, or while the Moving of an app holds, as one that draws an animation; else the
+      earliest of the rest of the HintDelay of pending keys whose hints aren't shown, and of the Wake of the apps, as the check's, which waits for its
+      CheckDelay and then looks at the check that runs every PollSeconds. *)
+  h = hooks(state)
+  if running(state) or view.Colouring(state) or h.Moving(state)
+    return 0.0
+  end
+  hint = if state.Pending != "" and value.Len(hintsOf(state)) == 0 list.Max(0.0, config(state).HintDelay() - waitedOf(state)) else missing end
+  Earliest(hint, h.Wake(state))
+end
+
+(** The earlier of two waits in seconds, either of which may be missing for none: what an app's Wake gives with the one before it.
+
+      Earliest(missing, 0.5) --> 0.5
+      Earliest(0.2, 0.5) --> 0.2 *)
+Earliest(a, b) = if value.IsMissing(a) b else if value.IsMissing(b) a else list.Min(a, b) end
+
+(** The seconds between two looks at the answer of a process that runs, as a check: a frame at 60 a second, as often as a frame could show it. A fiber
+    can't wake the editor asleep in SDL, so the editor wakes to let it read. *)
+PollSeconds() = 1.0 / 60.0
 
 defn hooks(state)
-  (** What an app adds to the config to hear of time and saves, as src/check does: Idle(state) at each tick, Saved(state) after a save, and Moving(state),
-      whether it needs ticks. A config without them has hooks that do nothing. *)
-  match config(state)
-    {Idle: idle, Saved: done, Moving: moving} -> {Idle: idle, Saved: done, Moving: moving}
-    else -> {Idle: s -> s, Saved: s -> s, Moving: s -> false}
+  (** What an app adds to the config to hear of time and saves, as src/check does: Idle(state) at each tick, Saved(state) after a save, Moving(state),
+      whether it needs a tick at every pass, and Wake(state), the seconds until its next tick, 0 for at once, or missing. Each one a config lacks does
+      nothing: a config with Idle and Wake alone, as the hooks of *scratch* make over emacs.Config, has them run, and one with Moving but no Wake, made
+      before it, waits for nothing.
+
+        hooks({Config: () -> {Wake: s -> 0.5}}).Wake(missing) --> 0.5 *)
+  c = config(state)
+  {Idle: dict.GetOr("Idle", s -> s, c), Saved: dict.GetOr("Saved", s -> s, c), Moving: dict.GetOr("Moving", s -> false, c), Wake: dict.GetOr("Wake", s -> missing, c)}
+end
+
+(* ---- Apps whose package loads at its first use: a key names its command, see keys.Later; the hooks of an app wait for what needs them. *)
+
+(** The hooks of an app that take the state and give it. *)
+stateHooks = ["Start", "Idle", "Settle", "Saved", "End"]
+
+defn LaterHooks(config, name, needs, hooked, wakes = s -> missing)
+  (** config with the hooks of an app whose package loads at its first use, as the auto-save of src/autosave: until needs(hook, state) holds, the hooks
+      are config's own, and nothing of the package runs or loads; from the first hook where it holds, those of hooked(config), the package's Hooked, and
+      the state keeps name in its Later, for itself and every state after it. needs is asked with the name of the hook, "Start", "Idle", "Settle",
+      "Saved", "End", "Closing", "Wake", "Moving" or "Mouse", and reads the state with the code that a start loads already: a setting, a buffer
+      changed, a file opened. Wake, Moving and the keys of the mouse, which give no state, ask the package while needs holds, before a hook keeps it.
+      Until then, wakes(state) adds its wait to the config's, so that a tick comes when the app is due: after the frame of the event that made it due,
+      an app is read in the tick after it, which keys don't wait for. The hooks are made from config at each call: a config that user/ changes is the
+      one under them.
+
+        c = LaterHooks({Idle: s -> s}, "x", (h, s) -> s.N > 1, c -> {Idle: s -> dict.Put("N", s.N * 10, s)})
+        c.Idle({N: 1}).N --> 1
+        c.Idle({N: 2}).N --> 20
+        c.Idle(c.Idle({N: 2})).N --> 200
+        LaterHooks({}, "x", (h, s) -> false, c -> c, wakes = s -> 0.5).Wake({}) --> 0.5 *)
+  c = config
+  for h in stateHooks
+    c = dict.Put(h, laterHook(h, dict.GetOr(h, s -> s, config), name, needs, hooked, config), c)
   end
+  closing = dict.GetOr("Closing", (k, s) -> s, config)
+  c.Closing = (k, s) -> laterClosing(k, s, closing, name, needs, hooked, config)
+  moving = dict.GetOr("Moving", s -> false, config)
+  c.Moving = s -> if isLater("Moving", name, needs, s) dict.GetOr("Moving", moving, hooked(config))(s) else moving(s) end
+  wake = dict.GetOr("Wake", s -> missing, config)
+  c.Wake = s -> if isLater("Wake", name, needs, s) dict.GetOr("Wake", wake, hooked(config))(s) else Earliest(wake(s), wakes(s)) end
+  mouse = dict.GetOr("MouseKeys", () -> dict.Dict(), config)
+  c.MouseKeys = () -> laterMouse(mouse(), name, needs, hooked, config)
+  c
+end
+
+defn laterHook(h, base, name, needs, hooked, config)
+  (** The hook h of LaterHooks: the one of the app once the state keeps it or needs it, else base, the config's own. *)
+  s -> (got -> if value.IsMissing(got) base(s) else dict.GetOr(h, base, got.Hooks)(got.State) end)(laterOf(h, name, needs, hooked, config, s))
+end
+
+defn laterClosing(k, state, closing, name, needs, hooked, config)
+  (** The Closing of LaterHooks, before buffer k closes: the app's once the state keeps it or needs it, else closing, the config's own. *)
+  got = laterOf("Closing", name, needs, hooked, config, state)
+  if value.IsMissing(got) closing(k, state) else dict.GetOr("Closing", closing, got.Hooks)(k, got.State) end
+end
+
+(** The names of the apps of LaterHooks that a state keeps: those whose package runs. A state from before this field has none. *)
+laterKept(state) = dict.GetOr("Later", [], state)
+
+(** Does the app of LaterHooks run at hook h: does the state keep its name, or need it? *)
+isLater(h, name, needs, state) = name in laterKept(state) or needs(h, state)
+
+defn laterOf(h, name, needs, hooked, config, state)
+  (** The hooks of the app of LaterHooks at hook h, one that gives the state, {Hooks, State} with the state that keeps its name, or missing while nothing
+      needs them. *)
+  kept = laterKept(state)
+  if name in kept
+    return {Hooks: hooked(config), State: state}
+  end
+  if not needs(h, state)
+    return missing
+  end
+  s = state
+  s.Later = list.Append(name, kept)
+  {Hooks: hooked(config), State: s}
+end
+
+defn laterMouse(mouse, name, needs, hooked, config)
+  (** The keys of the mouse of LaterHooks: each of mouse, the config's, runs the app's for the same event once the state keeps or needs the app. An app's
+      keys of the mouse are those it wraps of the config's, as the start screen wraps the release: a key the config lacks waits for nothing. *)
+  ofApp(k) = dict.GetOr(k, mouse[k], dict.GetOr("MouseKeys", () -> mouse, hooked(config))())
+  dict.Dict([{Key: k, Value: (e, s) -> (if isLater("Mouse", name, needs, s) ofApp(k) else mouse[k] end)(e, s)} for k in dict.Keys(mouse)])
 end
 
 defn Still(state)
@@ -1454,7 +1563,7 @@ defn ran(f, state)
   (** The state after f, a command. A chain of cuts ends here unless the command cut a line, whatever function it is. *)
   s = state
   s.Chain = if state.Chain wasCut() else false end
-  after = f(s)
+  after = keys.Ran(f, s)
   after.Chain = after.Chain == true
   after
 end
