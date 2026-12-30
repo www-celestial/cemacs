@@ -85,6 +85,8 @@ terminal.
 | `src/emacs/` | les touches d'Emacs et les réglages |
 | `src/buffers/`, `src/folders/`, `src/project/`, `src/check/`, `src/output/`, `src/help/` | les apps : la liste des buffers, le gestionnaire de dossiers, les fichiers d'un projet, la vérification, la sortie comme liste, les listes de `?` |
 | `src/scratch/`, `src/dashboard/`, `src/start/` | `*scratch*`, l'écran de démarrage avec les fichiers et les projets récents, et ce qu'un démarrage en lit : ses touches et ses hooks, qui chargent `src/dashboard` à son premier usage |
+| `src/imports/`, `src/tab/` | les noms que Tab propose par package, avec leurs imports, et ce qu'un démarrage en lit : sa touche et les hooks de son index, qui chargent `src/imports` à la première pause dans un fichier de Cesia |
+| `src/replace/`, `src/replacekeys/`, `src/autosave/`, `src/autosavehooks/` | query-replace et l'auto-save, et ce qu'un démarrage en lit : les touches de query-replace, qui chargent `src/replace` quand l'une vient, et les hooks de l'auto-save, qui chargent `src/autosave` au premier tick après l'ouverture d'un fichier |
 | `src/rope/`, `src/history/`, `src/sdl/`, `src/ui/` | la rope, l'historique d'annulation, la fenêtre par SDL3, le thème et les rectangles |
 | `src/cemacs.ce` | le programme : il fusionne les touches de chaque app, fait la config, la donne à votre `Changed`, et ouvre la fenêtre |
 | `tools/user-template/` | le template à partir duquel `user/` est créé |
@@ -117,8 +119,8 @@ Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.
 
 defn Config()
   c = user.Changed(start.Hooked(autosavehooks.Hooked(scratch.Hooked(tab.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))))
-  keys = c.Keys
-  c.Keys = () -> help.WithHelp(keys())
+  given = c.Keys
+  c.Keys = () -> help.WithHelp(given())
   c
 end
 
@@ -129,8 +131,13 @@ io.Print(editor.Start(Config))
 plus tardive qui gagne. `use user/config as user` charge votre config, comme le package nommé ici `user`, et `Config`
 donne à son `Changed` la config de Cemacs : les touches des apps, les réglages et les touches de [src/emacs] et les hooks
 de [check.Hooked], [folders.Hooked], [notebook.Hooked], [ide.Hooked], [tab.Hooked], [scratch.Hooked],
-[autosavehooks.Hooked] et [start.Hooked], chacun par-dessus le précédent. Après votre `Changed`, [help.WithHelp] ajoute `?` après chaque prefix key des touches qu'il a rendues,
-les vôtres comprises, ce qui liste les touches qui la suivent.
+[autosavehooks.Hooked] et [start.Hooked], chacun par-dessus le précédent. Quatre apps y sont par un petit package qui nomme
+le grand, lequel se charge à son premier usage : `src/tab` pour l'index des noms de `src/imports`, `src/replacekeys` pour
+query-replace, `src/autosavehooks` pour l'auto-save et `src/start` pour l'écran de démarrage, si bien qu'un démarrage avec
+un fichier ne lit pas les 700 lignes de l'écran de démarrage : voir
+[Une app qui se charge à son premier usage](#une-app-qui-se-charge-à-son-premier-usage). Après votre `Changed`,
+[help.WithHelp] ajoute `?` après chaque prefix key des touches qu'il a rendues, les vôtres comprises, ce qui liste les
+touches qui la suivent.
 
 Cesia s'arrête quand un dossier que `cesia.toml` nomme parmi ceux du code manque, et `cesia.toml` nomme `user`. Dans un
 clone où Cemacs n'a jamais démarré, `cesia test`, `cesia check` et `cesia doc` disent donc
@@ -165,6 +172,7 @@ emacs.StartShows() --> "start"
 | [emacs.Window] | des pixels, `{Width, Height}` | la taille de la fenêtre quand elle s'ouvre, que vous pouvez changer ensuite | une fois, quand la fenêtre s'ouvre |
 | [emacs.Start] | une fonction d'un état vers un état | ce que fait l'éditeur à son démarrage, après avoir ouvert les fichiers qu'on lui a donnés : rien | une fois, après l'ouverture des fichiers |
 | [emacs.StartShows] | un texte | ce que montre un démarrage sans fichier : `"start"`, l'[écran de démarrage](first-steps.md#lécran-de-démarrage) ; `"scratch"`, `*scratch*`, comme démarrait Cemacs avant l'écran de démarrage ; `"empty"`, un buffer vide, `*scratch*` attendant dans la liste des buffers ; tout autre mot vaut `"start"` | une fois, au démarrage |
+| `AutosaveFolder` | un chemin | le dossier des auto-saves, qui n'est pas une fonction de `src/emacs` : quand la config n'en a pas, `autosave` dans le dossier des données de la personne, comme le trouve [autosave.FolderOf] ; voir [L'auto-save](files.md#lauto-save) | à chaque auto-save et à chaque premier regard sur un fichier |
 
 ![Cemacs sur main.ce dans le thème clair, ui.Light : le code noir sur blanc, les mots-clés en bleu, les textes en vert, les nombres en bleu, avec la sortie d'une exécution.](../../book/images/customising-light.png)
 
@@ -221,6 +229,7 @@ fenêtre :
 | `TabText`, `WheelLines`, `ScrollMargin`, `DragZone`, `FontSize`, `HintDelay`, `CheckDelay`, `DeleteToTrash`, `Theme`, `Window`, `StartShows` | les réglages |
 | `Start` | ce que fait l'éditeur une fois, à son démarrage |
 | `Options` | les options de la ligne de commande que prennent les apps, comme `--app` des cells : voir [Installer](install.md#le-lancer) |
+| `Commands` | les commandes qui n'ont pas de touche, par leur nom, que `M-x` liste avec celles des touches : voir [Une commande à vous](#une-commande-à-vous) |
 | `Idle`, `Saved`, `Moving`, `Wake`, `Settle` | les hooks, qu'ajoutent [check.Hooked], [notebook.Hooked] et [dashboard.Hooked] : voir plus bas |
 
 Chaque champ est une fonction, et la config elle-même aussi : l'état de l'éditeur contient la fonction `Config`, et
@@ -336,6 +345,31 @@ press.Press(["C-c", "t", "g", "x", "enter"], s).Message --> "x is no line number
 [text.Place] ramène à l'intérieur du texte une ligne au-delà de la fin : `99` va donc à la dernière ligne.
 [commands.Confirm] pose de la même façon une question à laquelle on répond `y` ou `n`.
 
+Une commande n'a pas besoin de touche pour être lancée : `M-x` liste chaque commande par son nom, celles des touches et
+celles des `Commands` de la config, un dictionnaire d'un nom et d'une commande, pour celles que vous lancez trop rarement
+pour leur donner une touche. Ce que vous tapez filtre les noms par le score de fzy, le meilleur d'abord, et Enter lance
+celle sous le curseur ; les commandes lancées par `M-x` viennent en premier la fois suivante, la dernière tout en haut.
+[help.ByName] est la commande ; ici `DuplicateLine` reçoit un nom et pas de touche :
+
+```cesia
+use src/help
+
+defn MyCommands(config)
+  (** DuplicateLine for M-x, by its name, over the commands the config has. *)
+  c = config
+  more = dict.GetOr("Commands", () -> dict.Dict(), config)
+  c.Commands = () -> dict.Merge(more(), {"DuplicateLine": DuplicateLine})
+  c
+end
+
+named = view.Start([text.Of("hello", missing)], ui.Look(ui.Dark, (w, f) -> 8 * value.Len(w), 19), {Width: 8, Height: 19}, 800, 600)
+named.Config = () -> MyCommands(emacs.Config(() -> dict.Merge(emacs.Keys(), help.Keys())))
+textOf(press.Press(["M-x", "duplicateline", "enter"], named)) --> "hello\nhello"
+```
+
+Une fonction écrite sur place, comme `s -> ...`, n'a pas de nom que `M-x` puisse montrer parmi les touches : les commandes de
+`Commands` prennent le nom qu'on leur donne là.
+
 Les briques de [core/commands] pour une app sont : [commands.Say], [commands.Ask], [commands.Confirm],
 [commands.OpenFile], [commands.ShowList], [commands.ToBuffer], [commands.AddToFilter], [commands.Clipboard],
 [commands.Bindings], [commands.Chords], [commands.Home] et [commands.Still] ; chaque commande des tables de
@@ -426,7 +460,8 @@ les hooks de la config (des fonctions que le core appelle à des moments donnés
 | `Settle(state)` | après chaque événement, avant que l'écran suive : ce qu'une app tire des buffers, remis juste avant la frame, comme les cells refont le fold (le repli) d'un fichier montré comme une app |
 
 [check.Hooked] pose `Idle`, `Saved` et `Wake`, [notebook.Hooked] `Moving` et `Settle` aussi, et [dashboard.Hooked] `Idle`,
-`Wake` et `Settle`, pour garder les fichiers récents et donner le temps du démarrage. Une config sans eux a des
+`Wake` et `Settle`, pour garder les fichiers récents et donner le temps du démarrage, par [start.Hooked], qui la charge à
+son premier usage. Une config sans eux a des
 hooks qui ne font rien. Pour ajouter les vôtres à côté de ceux de la
 vérification, enveloppez-les, pour que les deux tournent :
 
@@ -467,6 +502,47 @@ use core/commands
 commands.Setting("CheckDelay", () -> 0.5, {Config: () -> {CheckDelay: () -> 2.0}}) --> 2.0
 commands.Setting("CheckDelay", () -> 0.5, {}) --> 0.5
 ```
+
+### Une app qui se charge à son premier usage
+
+Cesia lit un package la première fois que quelque chose de lui tourne, pas à son `use`. Appeler les `Keys()` et le `Hooked`
+d'une app dans la config est un tel moment : un démarrage lit alors l'app entière, comme il lirait les 700 lignes de l'écran
+de démarrage. Pour garder une grande app hors du démarrage, nommez-la à la place. [keys.Later] lie une touche à une commande
+par son nom complet, que les hints, `C-h k` et `M-x` lisent dans le source sans rien charger, et ne lance la commande que
+quand la touche vient :
+
+```cesia
+use core/keys
+use std/text as str
+
+named = keys.Later("keys.NameOf", f -> keys.NameOf(f))
+keys.Ran(named, str.Lower) --> "Lower"
+keys.Documented(named) --> "keys.NameOf"
+keys.NameOf(named) --> "NameOf"
+```
+
+[commands.LaterHooks] laisse les hooks de la config tels qu'ils sont jusqu'à ce que `needs`, une fonction à vous, dise que
+l'app a besoin des siens, d'après le nom du hook et l'état ; à partir de là il donne ceux du `Hooked` de l'app, et l'état
+garde le nom de l'app dans son `Later`, pour qu'ils restent. `needs` ne lit que ce qu'un démarrage charge déjà, un réglage ou
+les buffers. Jusqu'à ce que l'app se charge, `wakes` ajoute son attente au `Wake` de la config, pour qu'un tick vienne quand
+c'est l'heure de l'app :
+
+```cesia
+use core/commands
+use std/dict
+
+app = commands.LaterHooks({Idle: s -> s}, "mine", (hook, s) -> s.N > 1, config -> {Idle: s -> dict.Put("N", s.N * 10, s)})
+app.Idle({N: 1}).N --> 1
+app.Idle({N: 2}).N --> 20
+app.Idle({N: 2}).Later --> ["mine"]
+commands.LaterHooks({}, "mine", (hook, s) -> false, c -> c, wakes = s -> 0.5).Wake({}) --> 0.5
+```
+
+[src/start] fait cela pour l'écran de démarrage : ses touches nomment les commandes de [src/dashboard], et son `needs` est
+vrai à un démarrage sans fichier, sauf si `StartShows` dit `"scratch"`, au premier repos d'une seconde après l'ouverture d'un
+fichier, que demande son `wakes`, et à la fin. D'ici là son `Settle` garde les chemins des fichiers devenus courants, quelques
+mots de code, et l'écran de démarrage les note quand il se charge. Un démarrage avec un fichier, ou sur `*scratch*`, ne lit
+rien de `src/dashboard`.
 
 ## Recharger Cemacs pendant qu'il tourne
 

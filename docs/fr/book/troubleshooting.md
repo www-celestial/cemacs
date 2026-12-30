@@ -254,8 +254,9 @@ Voici les messages des commandes, dans l'ordre des chapitres. Un message reste j
 
 ## Quand Cemacs s'arrête de lui-même
 
-Cemacs peut s'arrêter sur une erreur, une panic (une erreur qui termine le programme) : le texte non enregistré de ses
-buffers est perdu, puisqu'il n'a pas d'autosave. Cesia affiche l'erreur dans le terminal, avec son endroit dans le code. Sous
+Cemacs peut s'arrêter sur une erreur, une panic (une erreur qui termine le programme) : le texte d'un fichier pas
+enregistré est dans son auto-save, sauf les dernières secondes, et l'ouverture suivante du fichier le propose : voir
+[L'auto-save](files.md#lauto-save). Cesia affiche l'erreur dans le terminal, avec son endroit dans le code. Sous
 `cesia do dev`, le programme attend alors le prochain enregistrement d'un de ses fichiers, et redémarre, sans buffer.
 
 Rien de tout cela ne devrait arriver avec le code tel qu'il est ; chaque cas vient d'un changement de Cemacs, ou d'une

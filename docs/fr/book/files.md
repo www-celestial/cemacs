@@ -199,12 +199,62 @@ alors deux buffers avec deux textes ; et pour un fichier qui existe déjà à ce
 `File changed on disk. Overwrite? (y or n)`, comme ci-dessus. Une liste, comme la liste des buffers, n'a pas de fichier :
 l'enregistrer dit `A list has no file.` (une liste n'a pas de fichier)
 
+### L'auto-save
+
+Le texte d'un fichier changé et pas enregistré est écrit de temps en temps dans un fichier à lui, son *auto-save*
+(enregistrement automatique), comme le fait l'`auto-save-mode` d'Emacs : un crash de Cemacs, ou de la machine, ne perd alors
+que ce qui est venu après la dernière pause. Il est écrit dès qu'aucune touche n'est venue pendant 5 secondes, et jamais
+tant que rien n'a changé. Emacs écrit aussi toutes les 300 touches ; Cemacs n'écrit que dans une pause, pour qu'aucune
+touche n'attende jamais une écriture. Les auto-saves vivent dans un dossier à la personne seule,
+`~/.local/share/cemacs/autosave`, ou `autosave` dans le dossier `cemacs` de `$XDG_DATA_HOME` quand elle est posée, chacun
+lisible par elle seule aussi, jamais à côté du fichier : un dossier partagé avec d'autres ne les montre donc jamais.
+L'`AutosaveFolder` de la config, une fonction qui donne un dossier, les met ailleurs : voir
+[Les réglages](customising.md#les-réglages). Un nom est le chemin du fichier tel qu'Emacs le fait dans un tel dossier :
+chaque `/` devient un `!`, chaque `!` est doublé, entre deux `#`. [autosave.NameOf] le fait :
+
+```cesia
+use src/autosave
+autosave.NameOf("/home/ada/shop/main.ce") --> "#!home!ada!shop!main.ce#"
+autosave.FolderOf(missing, "/home/ada") --> "/home/ada/.local/share/cemacs/autosave"
+```
+
+| Quand | Ce qui arrive à l'auto-save |
+|---|---|
+| le texte a changé, puis une pause de 5 secondes | écrit, par un nouveau fichier renommé par-dessus l'ancien, comme écrit un enregistrement |
+| `C-x C-s` | effacé : le fichier contient maintenant le texte |
+| une annulation qui revient au texte du fichier | effacé à la pause suivante |
+| `C-x k`, et `y` pour perdre les changements | effacé, comme vous l'avez choisi |
+| `C-x C-c` avec des changements pas enregistrés | gardé, pour que l'ouverture suivante les propose |
+| un crash, un kill, une coupure de courant | gardé : le dernier écrit est entier |
+
+Ouvrir un fichier dont l'auto-save est plus récent que lui le dit sur la prompt line : `main.ce has auto-save data; M-x
+RecoverThisFile to recover it` (main.ce a un auto-save ; M-x RecoverThisFile le récupère). `M-x RecoverThisFile` demande
+alors `Recover the auto-save of main.ce, from 2026-12-03 14:05? (y or n)` ; `y` met son texte dans le buffer, en une seule
+étape d'annulation, si bien que `C-/` le retire, et le buffer reste pas enregistré jusqu'à `C-x C-s`, qui efface
+l'auto-save. Fermer le buffer sans récupérer le garde, pour plus tard ; un auto-save plus ancien que le fichier ne dit rien,
+puisqu'un enregistrement est venu après lui. Le code de l'auto-save, `src/autosave`, se charge au premier tick après
+l'ouverture d'un fichier, juste après sa première frame, par `src/autosavehooks`, qui regarde à ce moment : un démarrage
+sans fichier n'en lit rien (voir
+[Une app qui se charge à son premier usage](customising.md#une-app-qui-se-charge-à-son-premier-usage)).
+
+![main.ce ouvert après un crash : la prompt line dit main.ce has auto-save data; M-x RecoverThisFile to recover it.](../../book/images/files-autosave.png)
+
+Une écriture va dans un nouveau fichier, posé sur le disque avant de prendre le nom de l'ancien : un crash au milieu laisse
+donc l'ancien auto-save ou le nouveau, entier, jamais un morceau ; un crash à ce moment peut laisser le nouveau fichier,
+nommé `.#cemacs-` et des lettres au hasard, que le premier auto-save d'une session suivante efface une fois qu'il a une
+heure. Son coût est une écriture du texte entier à chaque pause, posée sur le disque avant le renommage : pour
+`core/commands/commands.ce`, 2 044 lignes, 7,4 ms sur un SSD et 67 ms sur un disque dur, médianes de 21 écritures, pendant
+qu'aucune touche ne vient ; une touche qui arrive au milieu de l'une d'elles attend sa fin. Emacs écrit son auto-save sur
+place et n'attend pas le disque : une coupure de courant peut donc le laisser tronqué.
+`cesia run --allow read,write,exec=mktemp bench/autosave.ce FILE FOLDER` le mesure sur le disque de FOLDER. Un chemin trop
+long pour être un nom, plus de 255 octets, garde sa fin après un hash du chemin entier. Deux Cemacs ouverts sur le même
+fichier écrivent le même auto-save, et le dernier gagne, comme avec deux Emacs.
+
 ### Ce que Cemacs n'écrit pas
 
-Cemacs ne fait pas de fichier de backup (de copie de sauvegarde), comme le `notes.ce~` d'Emacs, pas de fichier d'autosave
-(d'enregistrement automatique), et pas de lock file (le fichier qui signale aux autres éditeurs qu'un fichier est en cours de
-modification). Le texte non enregistré ne vit qu'en mémoire : quitter demande d'abord, mais un crash de l'éditeur le perd.
-Enregistrez souvent.
+Cemacs ne fait pas de fichier de backup (de copie de sauvegarde), comme le `notes.ce~` d'Emacs, ni de lock file (le fichier
+qui signale aux autres éditeurs qu'un fichier est en cours de modification). Un buffer sans fichier, autre que *scratch*, qui
+garde son texte de lui-même, n'a pas d'auto-save : quitter demande d'abord, mais un crash le perd.
 
 ## Les buffers
 

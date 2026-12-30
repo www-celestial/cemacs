@@ -227,7 +227,10 @@ Les mots viennent de cinq endroits, dans cet ordre, chaque mot une fois par pack
 Les noms des packages viennent d'un index que Cemacs fait en arrière-plan la première fois qu'un fichier de Cesia d'un
 projet est édité, à la première pause, comme le check en attend une, par `tools/index.ce`, et garde pour la session ; tant qu'il n'est pas là, les troisième et quatrième
 endroits sont les noms publics de la bibliothèque standard sans leur module, comme `Concat` pour `list.Concat`, lus une
-fois, à la première completion. Voir [Les noms des packages](#les-noms-des-packages) plus bas.
+fois, à la première completion. Voir [Les noms des packages](#les-noms-des-packages) plus bas. Le code de l'index,
+`src/imports`, se charge à cette pause, par `src/tab`, et le code qui classe les noms des packages, `core/offer`, au premier
+Tab une fois l'index là : un démarrage, et un Tab avant l'index, n'en lisent rien (voir
+[Une app qui se charge à son premier usage](customising.md#une-app-qui-se-charge-à-son-premier-usage)).
 
 Un mot tapé sans majuscule trouve aussi les mots qui en ont, comme le fait une recherche : `byte` trouve `ByteFind`. Un mot
 avec une majuscule ne trouve que les mots qui commencent tels qu'il est écrit. Le `dabbrev-expand` d'Emacs, `M-/`, et le

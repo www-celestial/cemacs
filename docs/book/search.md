@@ -204,9 +204,9 @@ use src/replace
 use src/rope
 use src/ui
 use std/dict
-start(words) = (s -> dict.Put("Config", () -> emacs.Config(() -> dict.Merge(emacs.Keys(), replace.Keys())), s))(view.Start([text.Of(words, missing)],
+opened(words) = (s -> dict.Put("Config", () -> emacs.Config(() -> dict.Merge(emacs.Keys(), replace.Keys())), s))(view.Start([text.Of(words, missing)],
   ui.Look(ui.Dark, (w, f) -> 8, 19), {Width: 8, Height: 19}, 800, 600))
-after(keys, words) = rope.Text(press.Press(keys, start(words)).Buffers[1].Rope)
+after(keys, words) = rope.Text(press.Press(keys, opened(words)).Buffers[1].Rope)
 after(["M-%", "foo", "enter", "bar", "enter", "y", "n", "y"], "foo Foo FOO") --> "bar Foo BAR"
 after(["C-M-%", "([a-z]+)=([0-9]+)", "enter", "$2=$1", "enter", "!"], "a=1 b=22") --> "1=a 22=b"
 after(["C-M-%", "^", "enter", "> ", "enter", "!"], "one\ntwo") --> "> one\n> two"

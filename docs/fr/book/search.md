@@ -2,9 +2,10 @@
 
 Cemacs cherche dans un buffer comme Emacs, de façon incrémentale : `C-s` ouvre la prompt line, et chaque lettre que vous
 tapez déplace le curseur jusqu'à l'endroit suivant des mots tapés jusque-là, qui s'affiche sélectionné. Ce chapitre décrit
-cette recherche, puis ce que Cemacs trouve d'autre : des rangées dans les listes, des touches, des erreurs, et les endroits
-que nomme la sortie d'un programme. La recherche par regular expression (un motif comme `[0-9]+`, qui correspond à beaucoup
-de textes), le remplacement (le `M-%` d'Emacs) et la recherche à travers les fichiers d'un projet ne sont pas encore là.
+cette recherche, puis ce que Cemacs trouve d'autre : un motif, comme `[0-9]+`, qui correspond à beaucoup de textes, les
+endroits qu'il remplace dans un buffer, en demandant à chacun comme le fait le `M-%` d'Emacs, les lignes d'un projet entier,
+qu'il sait remplacer, des rangées dans les listes, des touches, des erreurs, et les endroits que nomme la sortie d'un
+programme.
 
 ## Chercher dans un buffer
 
@@ -103,6 +104,129 @@ Montrer un endroit lointain coûte plus cher que le trouver : les couleurs des l
 lignes d'avant, car un commentaire ou un texte ouvert sur une ligne continue sur les suivantes. L'endroit est montré tout de
 suite, avec ses couleurs devinées, et elles deviennent exactes dans les instants qui suivent : voir
 [Sous le capot](internals.md#un-endroit-lointain-dabord-ses-couleurs-exactes-ensuite).
+
+## Chercher par un motif
+
+| Touches | Commande | Ce qu'elle fait |
+|---|---|---|
+| `C-M-s`, `C-c s x` | [commands.SearchRegexpForward] | cherche en avant depuis le curseur un motif pendant que vous le tapez ; dans une recherche, va à la correspondance suivante |
+| `C-M-r` | [commands.SearchRegexpBackward] | la même chose, en arrière : la correspondance qui commence en dernier avant le curseur |
+| `M-r`, dans une recherche | [commands.SearchToggleRegexp] | change une recherche par mots en recherche par motif, ou l'inverse, et cherche de nouveau depuis où elle en est |
+
+Un *motif*, une regular expression (expression régulière), décrit beaucoup de textes à la fois : `t[a-z]+e` est un `t`, une
+petite lettre ou plus, puis un `e`, et trouve donc `three` et `tree`. Cemacs lit les motifs du [std/regex] de Cesia :
+`.` n'importe quel caractère sauf une fin de ligne, `\d` un chiffre, `\w` une lettre, un chiffre ou `_`, `[a-z]` une classe,
+`*`, `+`, `?` et `{2,4}` des nombres de fois, `|` l'un ou l'autre côté, `( )` un groupe, `\b` le bord d'un mot. Comme dans un
+buffer d'Emacs, `^` et `$` valent au début et à la fin de chaque ligne, et un motif ne trouve un endroit sur plusieurs lignes
+que par `\n`, comme `b\nc`.
+
+![C-M-s puis \d{3,} tapé : 250, le premier nombre de trois chiffres ou plus, est dessiné en couleur à la ligne 4 avec le curseur après lui, et la prompt line dit Regexp I-search: \d{3,}.](../../book/images/search-regexp.png)
+
+La recherche se comporte comme `C-s` : chaque touche cherche de nouveau, `C-M-s` et `C-M-r` vont à la correspondance
+suivante, ou `C-s` et `C-r`, qui continuent une recherche des deux sortes ; `backspace` retire une étape, `enter` reste,
+`C-g` revient, et `C-M-s` sans motif cherche le motif de la dernière recherche par motif, que Cemacs garde à part des mots
+du dernier `C-s`, comme Emacs. La prompt line dit `regexp` dans chacune de ses étiquettes : `Regexp I-search: `, `Failing
+regexp I-search: `, `Wrapped regexp I-search backward: `. Un motif pas encore fini, comme `(tw` avant sa `)`, ne peut pas
+être lu : la prompt line dit pourquoi après lui, entre crochets, comme `[a parenthesis isn't closed]` (une parenthèse n'est
+pas fermée), et l'endroit trouvé reste jusqu'à ce que le motif se lise de nouveau.
+
+La casse se plie comme pour les mots, avec la règle d'Emacs pour les motifs : un motif sans majuscule correspond aux deux
+casses, et une majuscule juste après un backslash ne compte pas, puisque `\W` ou `\S` nomme une classe, pas une lettre.
+[commands.FoldsPattern] dit laquelle, et [commands.PatternOf] donne ce qui est cherché :
+
+```cesia
+use core/commands
+use core/press
+use core/text
+use core/view
+use src/emacs
+use src/ui
+start = view.Start([text.Of("one two\nthree two\nfour Two", missing)], ui.Look(ui.Dark, (w, f) -> 8, 19), {Width: 8, Height: 19}, 800, 600)
+start.Config = () -> emacs.Config(emacs.Keys)
+text.Region(press.Press(["C-M-s", "t[a-z]+e"], start).Buffers[1]) --> "three"
+press.Press(["C-M-s", "(tw"], start).Prompt.Hint --> "[a parenthesis isn't closed]"
+press.Press(["M->", "C-M-r", "t.o"], start).Buffers[1].Cursor --> {Line: 3, Column: 5}
+commands.FoldsPattern("\\W+two") --> true
+commands.PatternOf("Two") --> "(?m)Two"
+```
+
+En arrière, la correspondance trouvée est celle qui commence en dernier avant le curseur, entière même quand elle finit
+après lui, comme la trouvent le `?` de Vim et le `re-search-backward` d'Emacs : depuis la fin de `foo bar`, `o+` trouve le
+second `o` seul, le dernier endroit où commence une correspondance.
+
+### Comment il trouve un motif
+
+[std/regex] est une machine de Pike : son temps est au plus la longueur du motif fois la longueur du texte qu'elle lit, quel
+que soit le motif. Aucun motif ne peut donc figer l'éditeur, là où un motif comme `(a+)+$` prend, dans les moteurs qui
+reviennent en arrière, un temps qui double à chaque lettre. Cemacs l'interroge avec [regex.ByteFind], à partir de l'octet du
+curseur, et avec [regex.ByteFindBefore] en arrière, les deux dans le texte de la rope elle-même quand la rope regarde un seul
+texte, comme le fait un fichier qu'on vient d'ouvrir : une recherche ne copie donc rien ; une fois le texte changé, la
+recherche joint ses morceaux une fois et les garde pour chacune de ses touches, qui ne peuvent pas changer le buffer. Un
+motif est d'abord soumis à [regex.Error], qui dit pourquoi il ne peut pas être lu sans rien arrêter. La recherche par mots,
+`C-s`, reste la plus rapide pour des mots : elle lit huit octets par pas, un motif un caractère.
+
+## Remplacer dans un buffer
+
+| Touches | Commande | Ce qu'elle fait |
+|---|---|---|
+| `M-%`, `C-c s q` | [replace.QueryReplace] | demande quoi remplacer et par quoi, puis va d'endroit en endroit, du curseur à la fin, en demandant à chacun |
+| `C-M-%`, `C-c s Q` | [replace.QueryReplaceRegexp] | la même chose pour les correspondances d'un motif, dont le nouveau texte peut nommer les groupes : `$1` |
+
+Le code de query-replace, `src/replace`, se charge à la première de ces touches, par `src/replacekeys` : un démarrage n'en
+lit rien. C'est le `query-replace` d'Emacs (remplacer en demandant). `M-%` demande `Query replace: `, puis `Query replace two
+with: ` ; il montre sélectionné le premier endroit de `two` après le curseur, et la prompt line dit `Query replacing two with
+2: (? for help)`. Avec une sélection, il ne remplace qu'à l'intérieur. À chaque endroit, une touche :
+
+| Touche | Ce qu'elle fait |
+|---|---|
+| `y`, `space` | le remplace, et va à l'endroit suivant |
+| `n`, `backspace` | le laisse, et va à l'endroit suivant |
+| `!` | le remplace ainsi que tous les endroits après lui d'un coup, et s'arrête |
+| `.` | le remplace, et s'arrête |
+| `,` | le remplace et y reste, le nouveau texte montré ; `y` ou `n` continue ensuite |
+| `^` | revient à l'endroit d'avant, tel qu'il est maintenant, remplacé ou non |
+| `u` | défait le dernier remplacement et demande de nouveau à son endroit |
+| `U` | défait tous les remplacements de celui-ci |
+| `q`, `enter` | s'arrête |
+| `?` | dit ces touches sur la prompt line |
+| `C-g` | s'arrête, et dit `Quit` ; ce qui a été remplacé reste |
+| toute autre touche avec `Ctrl` ou `Alt` | s'arrête, puis fait ce qu'elle fait |
+
+À la fin, le message dit combien d'endroits ont changé : `Replaced 3 occurrences`. Chaque remplacement est une étape
+d'annulation, et `!` fait une seule étape de tout ce qu'il a remplacé, si bien que `C-/` le défait d'un coup. Une réponse
+vide à la première question remplace de nouveau comme l'a fait le dernier remplacement de la même sorte, que la question
+montre : `Query replace (default two → 2): `.
+
+![M-% prices puis costs : prices à la ligne 4, le premier endroit, est sélectionné, et la prompt line dit Query replacing prices with costs: (? for help).](../../book/images/search-replace.png)
+
+La casse suit Emacs. Des mots sans majuscule, ou un motif qui n'en a pas, correspondent aux deux casses, et le nouveau texte
+prend alors la casse de ce qu'il remplace : remplacer `foo` par `bar` fait `bar` de `foo`, `Bar` de `Foo` et `BAR` de `FOO`.
+Une seule majuscule dans ce qui est remplacé éteint cela : seule la même casse est trouvée, et le nouveau texte est mis tel
+que tapé. [replace.Cased] donne cette casse. Dans `C-M-%`, `$1` à `$9` représentent les groupes de la correspondance, `$0` la
+correspondance entière et `$$` un dollar, comme dans le [regex.Replace] de Cesia et le `Q` du gestionnaire de dossiers ; une
+correspondance peut être vide, comme celle de `^`, qui met un texte au début de chaque ligne, et n'est remplacée qu'une
+fois :
+
+```cesia
+use core/press
+use core/text
+use core/view
+use src/emacs
+use src/replace
+use src/rope
+use src/ui
+use std/dict
+opened(words) = (s -> dict.Put("Config", () -> emacs.Config(() -> dict.Merge(emacs.Keys(), replace.Keys())), s))(view.Start([text.Of(words, missing)],
+  ui.Look(ui.Dark, (w, f) -> 8, 19), {Width: 8, Height: 19}, 800, 600))
+after(keys, words) = rope.Text(press.Press(keys, opened(words)).Buffers[1].Rope)
+after(["M-%", "foo", "enter", "bar", "enter", "y", "n", "y"], "foo Foo FOO") --> "bar Foo BAR"
+after(["C-M-%", "([a-z]+)=([0-9]+)", "enter", "$2=$1", "enter", "!"], "a=1 b=22") --> "1=a 22=b"
+after(["C-M-%", "^", "enter", "> ", "enter", "!"], "one\ntwo") --> "> one\n> two"
+replace.Cased("new york", "Old Town") --> "New York"
+```
+
+Un remplacement par `!` trouve tous les endroits dans le texte tel qu'il est, puis les change tous en une seule modification
+de la rope : dix mille endroits coûtent donc une modification, pas dix mille.
 
 ## Les listes
 
@@ -203,6 +327,14 @@ Pour trouver une touche sans la connaître :
 - Appuyez sur `?` après une prefix key, comme `C-x ?`, `C-c ?` ou `C-c f ?` : une liste de chaque touche qui commence par ce
   préfixe, à n'importe quelle profondeur, avec le nom de sa commande et la première ligne de sa documentation. Taper la
   filtre, et Enter ferme la liste et lance la touche sous le curseur, comme si vous l'aviez pressée.
+- Appuyez sur `M-x` : une liste de chaque commande par son nom, avec ses touches et la première ligne de sa documentation,
+  comme le `M-x` d'Emacs. Taper filtre les noms, le meilleur d'abord par le score de
+  [Quand une rangée correspond à un filtre](#quand-une-rangée-correspond-à-un-filtre), et Enter lance la commande sous le
+  curseur dans le buffer d'où vous venez. Les commandes que vous avez lancées par `M-x` viennent en premier la fois suivante,
+  la dernière tout en haut : une commande sans touche est ainsi à quelques lettres. Les commandes sans touche que donne la
+  config, ses `Commands`, y sont aussi : voir [Modifier Cemacs](customising.md#une-commande-à-vous).
+
+![M-x puis split tapé : SplitBelow et SplitRight d'abord, chacune avec ses touches, C-x 2 et C-c w s, C-x 3 et C-c w v, et la première ligne de sa documentation, et la prompt line où les mots tapés filtrent les noms.](../../book/images/keys-mx.png)
 
 Les touches que seule une liste a, comme `C-c n` dans le gestionnaire de dossiers, ne sont pas dans ces listes.
 [Touches](keys.md) a la table entière.

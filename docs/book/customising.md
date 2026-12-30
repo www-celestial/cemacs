@@ -116,8 +116,8 @@ Keys() = dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.Merge(dict.
 
 defn Config()
   c = user.Changed(start.Hooked(autosavehooks.Hooked(scratch.Hooked(tab.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))))
-  keys = c.Keys
-  c.Keys = () -> help.WithHelp(keys())
+  given = c.Keys
+  c.Keys = () -> help.WithHelp(given())
   c
 end
 
@@ -513,10 +513,10 @@ the app loads, `wakes` adds its wait to the config's `Wake`, so that a tick come
 use core/commands
 use std/dict
 
-mine = commands.LaterHooks({Idle: s -> s}, "mine", (hook, s) -> s.N > 1, config -> {Idle: s -> dict.Put("N", s.N * 10, s)})
-mine.Idle({N: 1}).N --> 1
-mine.Idle({N: 2}).N --> 20
-mine.Idle({N: 2}).Later --> ["mine"]
+app = commands.LaterHooks({Idle: s -> s}, "mine", (hook, s) -> s.N > 1, config -> {Idle: s -> dict.Put("N", s.N * 10, s)})
+app.Idle({N: 1}).N --> 1
+app.Idle({N: 2}).N --> 20
+app.Idle({N: 2}).Later --> ["mine"]
 commands.LaterHooks({}, "mine", (hook, s) -> false, c -> c, wakes = s -> 0.5).Wake({}) --> 0.5
 ```
 

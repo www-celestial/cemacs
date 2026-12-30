@@ -32,8 +32,8 @@ defn Config()
       then ? after the first keys of every pair or group, those of the person too, which lists what follows them. It runs at each key, so a change of
       user/config under cesia do dev works at the next one. *)
   c = user.Changed(start.Hooked(autosavehooks.Hooked(scratch.Hooked(tab.Hooked(ide.Hooked(notebook.Hooked(folders.Hooked(check.Hooked(emacs.Config(Keys))))))))))
-  keys = c.Keys
-  c.Keys = () -> help.WithHelp(keys())
+  given = c.Keys
+  c.Keys = () -> help.WithHelp(given())
   c
 end
 
